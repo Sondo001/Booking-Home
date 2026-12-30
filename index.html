@@ -431,7 +431,10 @@ function recalcBooking(b) {
   const svcTotal = (b.services || []).reduce((s, x) => s + (x.amount || 0), 0);
   let roomTotal = 0;
   const cin = parseDT(b.checkIn), cout = parseDT(b.checkOut);
-  if (cin && cout && cout > cin) {
+
+  if (b.unit === 'Cố định') {
+    roomTotal = Number(b.pricePerUnit) || 0;
+  } else if (cin && cout && cout > cin) {
     if (b.unit === 'Giờ') {
       const h = hoursBetween(b.checkIn, b.checkOut);
       roomTotal = Math.ceil(h) * (b.pricePerUnit || 0);
@@ -559,8 +562,8 @@ const CCCD = {
       if (!window._currentBookingForm.idCard) window._currentBookingForm.idCard = {};
       window._currentBookingForm.idCard[field + 'Url'] = base64;
       if (slot) {
-        slot.querySelector('.hint').textContent = '⚠️ Chưa cấu hình Sheets — lưu tạm cục bộ';
-        slot.querySelector('.hint').style.color = '#dc2626';
+        const h = slot.querySelector('.hint');
+        if (h) { h.textContent = '⚠️ Chưa cấu hình Sheets — lưu tạm cục bộ'; h.style.color = '#dc2626'; }
       }
       return;
     }
@@ -687,6 +690,7 @@ function closeCamera() {
     window._cameraStream = null;
   }
 }
+
 /* ============================================================
    GOOGLE SHEETS SYNC
    ============================================================ */
@@ -931,7 +935,6 @@ function openInvoice(bookingId) {
   const invoiceNo = generateInvoiceNumber(b);
   const invoiceDate = new Date().toLocaleDateString('vi-VN');
 
-  // Lưu số hóa đơn vào booking nếu chưa có
   if (!b.invoiceNumber) {
     b.invoiceNumber = invoiceNo;
     b.invoiceIssuedAt = new Date().toISOString();
@@ -944,14 +947,24 @@ function openInvoice(bookingId) {
 
   const nights = daysBetween(b.checkIn, b.checkOut);
   const unitLabel = b.unit || 'Đêm';
-  const qty = b.unit === 'Giờ' ? Math.ceil(hoursBetween(b.checkIn, b.checkOut)) : nights;
+  let qty, unitDisplay;
+  if (b.unit === 'Cố định') {
+    qty = 1;
+    unitDisplay = 'gói';
+  } else if (b.unit === 'Giờ') {
+    qty = Math.ceil(hoursBetween(b.checkIn, b.checkOut));
+    unitDisplay = 'giờ';
+  } else {
+    qty = nights;
+    unitDisplay = unitLabel.toLowerCase();
+  }
 
   const roomLine = `
     <tr>
-      <td>${room?.name || '—'} <span class="muted">(${room?.type || ''})</span></td>
-      <td class="right">${qty} ${unitLabel.toLowerCase()}</td>
+      <td>${room?.name || '—'} <span class="muted">(${room?.type || ''})</span>${b.unit === 'Cố định' ? ' <span class="badge badge-green">Trọn gói</span>' : ''}</td>
+      <td class="right">${qty} ${unitDisplay}</td>
       <td class="right">${fmt(b.pricePerUnit || 0)}</td>
-      <td class="right">${fmt((b.pricePerUnit || 0) * qty)}</td>
+      <td class="right">${fmt(b.unit === 'Cố định' ? (b.pricePerUnit || 0) : (b.pricePerUnit || 0) * qty)}</td>
     </tr>
   `;
 
@@ -1212,7 +1225,9 @@ function excelCustomerScheduleData(customerName) {
       'Trả phòng': parseDT(b.checkOut)?.toLocaleString('vi-VN') || '',
       'Số đêm/giờ': b.unit === 'Giờ'
         ? Math.ceil(hoursBetween(b.checkIn, b.checkOut)) + ' giờ'
-        : daysBetween(b.checkIn, b.checkOut) + ' đêm',
+        : b.unit === 'Cố định'
+          ? 'Trọn gói'
+          : daysBetween(b.checkIn, b.checkOut) + ' đêm',
       'Số khách': b.guests || 1, 'Trạng thái': b.status, 'Nguồn': b.source || '',
       'Tổng tiền': b.totalPrice || 0, 'Đã thu': b.paid || 0,
       'Còn thu': (b.totalPrice || 0) - (b.paid || 0), 'Ghi chú': b.note || ''
@@ -1386,6 +1401,7 @@ function openModal(title, bodyHTML, footHTML) {
 }
 function closeModal() { document.getElementById('modal-overlay').classList.remove('show'); }
 document.getElementById('modal-overlay').addEventListener('click', e => { if (e.target.id === 'modal-overlay') closeModal(); });
+
 /* ============================================================
    DASHBOARD
    ============================================================ */
@@ -1519,6 +1535,7 @@ function openBookingModal(id) {
   const idc = b?.idCard || { number:'', issueDate:'', issuePlace:'', expiryDate:'', frontImageUrl:'', backImageUrl:'', portraitImageUrl:'' };
   const bookingIdForImage = b?.id || 'NEW_' + Date.now();
   window._currentBookingForm = { idCard: { ...idc } };
+  const isFixed = b?.unit === 'Cố định';
 
   const html = `
     <div class="form-grid">
@@ -1531,10 +1548,16 @@ function openBookingModal(id) {
       <div class="field"><label>Nhận phòng *</label><input type="datetime-local" id="f-checkin" value="${b ? toDateTimeStr(parseDT(b.checkIn)) : today+'T14:00'}"></div>
       <div class="field"><label>Trả phòng *</label><input type="datetime-local" id="f-checkout" value="${b ? toDateTimeStr(parseDT(b.checkOut)) : today+'T12:00'}"></div>
       <div class="field"><label>Đơn vị tính</label>
-        <select id="f-unit">${['Giờ','Đêm','Ngày','Tuần','Tháng'].map(u => `<option ${b?.unit===u?'selected':''}>${u}</option>`).join('')}</select>
+        <select id="f-unit" onchange="onUnitChange()">${['Giờ','Đêm','Ngày','Tuần','Tháng','Cố định'].map(u => `<option ${b?.unit===u?'selected':''}>${u}</option>`).join('')}</select>
       </div>
-      <div class="field"><label>Giá / đơn vị</label><input type="number" id="f-price" value="${b?.pricePerUnit||''}" placeholder="350000"></div>
-      <div class="field"><label>Giá cuối tuần</label><input type="number" id="f-weekend" value="${b?.weekendPrice||''}" placeholder="450000"></div>
+      <div class="field">
+        <label id="f-price-label">${isFixed ? 'Tổng tiền cố định' : 'Giá / đơn vị'}</label>
+        <input type="number" id="f-price" value="${b?.pricePerUnit||''}" placeholder="${isFixed ? '1500000' : '350000'}">
+      </div>
+      <div class="field" id="f-weekend-field" style="${isFixed ? 'display:none;' : ''}">
+        <label>Giá cuối tuần</label>
+        <input type="number" id="f-weekend" value="${b?.weekendPrice||''}" placeholder="450000">
+      </div>
       <div class="field"><label>Nguồn booking</label>
         <select id="f-source">${['Trực tiếp','Điện thoại','Booking.com','Agoda','Airbnb','Website','Khác'].map(s => `<option ${b?.source===s?'selected':''}>${s}</option>`).join('')}</select>
       </div>
@@ -1600,6 +1623,24 @@ function openBookingModal(id) {
     ['f-room','f-checkin','f-checkout'].forEach(fid => document.getElementById(fid).addEventListener('change', checkConflictInForm));
     checkConflictInForm();
   }, 50);
+}
+
+function onUnitChange() {
+  const unit = document.getElementById('f-unit')?.value;
+  const priceLabel = document.getElementById('f-price-label');
+  const priceInput = document.getElementById('f-price');
+  const weekendField = document.getElementById('f-weekend-field');
+  const weekendInput = document.getElementById('f-weekend');
+  if (unit === 'Cố định') {
+    if (priceLabel) priceLabel.textContent = 'Tổng tiền cố định';
+    if (priceInput) priceInput.placeholder = '1500000';
+    if (weekendField) weekendField.style.display = 'none';
+    if (weekendInput) weekendInput.value = '';
+  } else {
+    if (priceLabel) priceLabel.textContent = 'Giá / đơn vị';
+    if (priceInput) priceInput.placeholder = '350000';
+    if (weekendField) weekendField.style.display = '';
+  }
 }
 
 function serviceRowHTML(s = {}) {
@@ -1671,15 +1712,19 @@ function saveBooking(id) {
     portraitImageFileId: window._currentBookingForm?.idCard?.portraitImageFileId || ''
   };
 
+  const unit = document.getElementById('f-unit').value;
+  const pricePerUnit = parseFloat(document.getElementById('f-price').value) || 0;
+  const weekendPrice = unit === 'Cố định' ? 0 : (parseFloat(document.getElementById('f-weekend').value) || 0);
+
   const data = {
     customerName: name,
     phone: document.getElementById('f-phone').value.trim(),
     roomId,
     guests: parseInt(document.getElementById('f-guests').value)||1,
     checkIn, checkOut,
-    unit: document.getElementById('f-unit').value,
-    pricePerUnit: parseFloat(document.getElementById('f-price').value)||0,
-    weekendPrice: parseFloat(document.getElementById('f-weekend').value)||0,
+    unit,
+    pricePerUnit,
+    weekendPrice,
     source: document.getElementById('f-source').value,
     status: document.getElementById('f-status').value,
     paid: parseFloat(document.getElementById('f-paid').value)||0,
