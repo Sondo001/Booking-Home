@@ -172,7 +172,7 @@
 
 <div class="app">
   <aside class="sidebar">
-    <div class="brand">🏠 <span>Nhà</span>Việt<br>Quản Lý Thuê</div>
+    <div class="brand">🏠 <span>FELICIA</span><br>Quản Lý Thuê</div>
     <nav>
       <a class="active" data-view="dashboard"><span class="ico">📊</span><span>Dashboard</span></a>
       <a data-view="bookings"><span class="ico">📋</span><span>Đặt lịch</span></a>
@@ -267,7 +267,7 @@ function defaultDB() {
       { id:'T2', bookingId:'B2', type:'Thu', category:'Thanh toán', amount:2500000, date: today, note:'Thanh toán đủ' },
     ],
     settings: {
-      propertyName: 'NhàViệt Rental',
+      propertyName: 'FELICIA Rental',
       currency: 'VND',
       otaFeePercent: 15,
       checkInTime: '14:00',
@@ -1963,7 +1963,7 @@ function renderSettings() {
 }
 
 function saveSettings() {
-  DB.settings.propertyName = document.getElementById('set-name').value.trim() || 'NhàViệt Rental';
+  DB.settings.propertyName = document.getElementById('set-name').value.trim() || 'FELICIA Rental';
   DB.settings.otaFeePercent = parseFloat(document.getElementById('set-ota').value)||0;
   DB.settings.checkInTime = document.getElementById('set-ci').value;
   DB.settings.checkOutTime = document.getElementById('set-co').value;
