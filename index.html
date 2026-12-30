@@ -292,14 +292,17 @@
    ============================================================ */
 const DB_KEY = 'nhaviet_rental_db_v1';
 
+function emptyIdCard() {
+  return {
+    number: '', issueDate: '', issuePlace: '', expiryDate: '',
+    frontImageUrl: '', frontImageFileId: '',
+    backImageUrl: '', backImageFileId: '',
+    portraitImageUrl: '', portraitImageFileId: ''
+  };
+}
+
 function defaultDB() {
   const today = new Date().toISOString().slice(0,10);
-  const emptyIdCard = () => ({
-    number:'', issueDate:'', issuePlace:'', expiryDate:'',
-    frontImageUrl:'', frontImageFileId:'',
-    backImageUrl:'', backImageFileId:'',
-    portraitImageUrl:'', portraitImageFileId:''
-  });
   return {
     rooms: [
       { id:'R1', name:'Phòng 101', type:'Phòng đơn', capacity:2, floor:'Tầng 1', status:'Sẵn sàng', hygiene:'Sạch', houseType:false, basePrice:350000, weekendPrice:450000, includedHours:2, extraHourPrice:50000, note:'' },
@@ -384,12 +387,7 @@ function loadDB() {
         if (d.settings[k] === undefined) d.settings[k] = settingsDefaults[k];
       });
       (d.bookings || []).forEach(b => {
-        if (!b.idCard) b.idCard = {
-          number:'', issueDate:'', issuePlace:'', expiryDate:'',
-          frontImageUrl:'', frontImageFileId:'',
-          backImageUrl:'', backImageFileId:'',
-          portraitImageUrl:'', portraitImageFileId:''
-        };
+        if (!b.idCard) b.idCard = emptyIdCard();
         if (b.invoiceNumber === undefined) b.invoiceNumber = '';
         if (b.invoiceIssuedAt === undefined) b.invoiceIssuedAt = '';
       });
@@ -486,7 +484,7 @@ function findConflicts(roomId, checkIn, checkOut, excludeId) {
 }
 
 /* ============================================================
-   XỬ LÝ ẢNH CCCD
+   XỬ LÝ ẢNH CCCD (upload Drive → lấy URL)
    ============================================================ */
 const CCCD = {
   async compressImage(file, maxSize = 800, quality = 0.7) {
@@ -585,7 +583,7 @@ const CCCD = {
       if (bookingId && !String(bookingId).startsWith('NEW_')) {
         const b = DB.bookings.find(x => x.id === bookingId);
         if (b) {
-          if (!b.idCard) b.idCard = {};
+          if (!b.idCard) b.idCard = emptyIdCard();
           b.idCard[field + 'Url'] = r.url;
           b.idCard[field + 'FileId'] = r.fileId;
           saveDB();
@@ -741,7 +739,7 @@ const GS = {
   dataSignature(data) {
     return JSON.stringify({
       rooms: (data.rooms || []).map(r => ({ id:r.id, name:r.name, status:r.status, hygiene:r.hygiene, basePrice:r.basePrice })),
-      bookings: (data.bookings || []).map(b => ({ id:b.id, status:b.status, totalPrice:b.totalPrice, paid:b.paid, checkIn:b.checkIn, checkOut:b.checkOut, roomId:b.roomId, customerName:b.customerName, phone:b.phone, guests:b.guests, note:b.note })),
+      bookings: (data.bookings || []).map(b => ({ id:b.id, status:b.status, totalPrice:b.totalPrice, paid:b.paid, checkIn:b.checkIn, checkOut:b.checkOut, roomId:b.roomId, customerName:b.customerName, phone:b.phone, guests:b.guests, note:b.note, unit:b.unit, pricePerUnit:b.pricePerUnit, invoiceNumber:b.invoiceNumber })),
       transactions: (data.transactions || []).map(t => ({ id:t.id, amount:t.amount, type:t.type, category:t.category, date:t.date })),
       services: (data.services || []).map(s => ({ id:s.id, name:s.name, price:s.price }))
     });
@@ -1532,7 +1530,7 @@ function openBookingModal(id) {
   const b = id ? DB.bookings.find(x => x.id === id) : null;
   const today = new Date().toISOString().slice(0,10);
   const rooms = DB.rooms;
-  const idc = b?.idCard || { number:'', issueDate:'', issuePlace:'', expiryDate:'', frontImageUrl:'', backImageUrl:'', portraitImageUrl:'' };
+  const idc = b?.idCard || emptyIdCard();
   const bookingIdForImage = b?.id || 'NEW_' + Date.now();
   window._currentBookingForm = { idCard: { ...idc } };
   const isFixed = b?.unit === 'Cố định';
@@ -2492,12 +2490,7 @@ function importData(e) {
         if (DB.settings[k] === undefined) DB.settings[k] = settingsDefaults[k];
       });
       (DB.bookings || []).forEach(b => {
-        if (!b.idCard) b.idCard = {
-          number:'', issueDate:'', issuePlace:'', expiryDate:'',
-          frontImageUrl:'', frontImageFileId:'',
-          backImageUrl:'', backImageFileId:'',
-          portraitImageUrl:'', portraitImageFileId:''
-        };
+        if (!b.idCard) b.idCard = emptyIdCard();
         if (b.invoiceNumber === undefined) b.invoiceNumber = '';
         if (b.invoiceIssuedAt === undefined) b.invoiceIssuedAt = '';
       });
@@ -2529,12 +2522,7 @@ function init() {
     if (DB.settings[k] === undefined) DB.settings[k] = settingsDefaults[k];
   });
   (DB.bookings || []).forEach(b => {
-    if (!b.idCard) b.idCard = {
-      number:'', issueDate:'', issuePlace:'', expiryDate:'',
-      frontImageUrl:'', frontImageFileId:'',
-      backImageUrl:'', backImageFileId:'',
-      portraitImageUrl:'', portraitImageFileId:''
-    };
+    if (!b.idCard) b.idCard = emptyIdCard();
     if (b.invoiceNumber === undefined) b.invoiceNumber = '';
     if (b.invoiceIssuedAt === undefined) b.invoiceIssuedAt = '';
   });
