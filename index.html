@@ -132,6 +132,28 @@
   .sync-indicator.syncing { background: #fef9c3; color: #854d0e; }
   .sync-indicator .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
+  /* CCCD */
+  .cccd-section { margin-top: 14px; }
+  .cccd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .cccd-slot { border: 2px dashed #d8dbe4; border-radius: 10px; padding: 10px; background: #fafbfc; text-align: center; position: relative; min-height: 140px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: .15s; }
+  .cccd-slot:hover { border-color: #e94560; background: #fff5f7; }
+  .cccd-slot.has-image { border-style: solid; border-color: #16a34a; background: #fff; padding: 6px; }
+  .cccd-slot img { max-width: 100%; max-height: 120px; border-radius: 6px; object-fit: contain; }
+  .cccd-slot .label { font-size: 11.5px; color: #888; font-weight: 600; margin-bottom: 4px; }
+  .cccd-slot .hint { font-size: 10.5px; color: #aaa; margin-top: 4px; }
+  .cccd-slot .remove-btn { position: absolute; top: 4px; right: 4px; background: #dc2626; color: #fff; border: none; width: 22px; height: 22px; border-radius: 50%; cursor: pointer; font-size: 13px; line-height: 1; display: none; }
+  .cccd-slot.has-image .remove-btn { display: block; }
+  .cccd-slot input[type=file] { display: none; }
+
+  .cccd-thumb { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; border: 1px solid #eef0f4; cursor: pointer; vertical-align: middle; }
+  .cccd-thumb:hover { border-color: #e94560; }
+
+  .camera-modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); z-index: 2000; display: none; align-items: center; justify-content: center; padding: 20px; }
+  .camera-modal.show { display: flex; }
+  .camera-box { background: #fff; border-radius: 14px; padding: 16px; max-width: 520px; width: 100%; }
+  .camera-box video { width: 100%; border-radius: 10px; background: #000; max-height: 60vh; }
+  .camera-box .cam-actions { display: flex; gap: 10px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+
   @media (max-width: 900px) {
     .sidebar { width: 62px; }
     .sidebar .brand { font-size: 0; padding: 18px 10px; text-align: center; }
@@ -190,6 +212,17 @@
   </div>
 </div>
 
+<div class="camera-modal" id="camera-modal">
+  <div class="camera-box">
+    <h3 style="margin-bottom:10px;font-size:15px;">📷 Chụp ảnh CCCD</h3>
+    <video id="camera-video" autoplay playsinline muted></video>
+    <canvas id="camera-canvas" style="display:none;"></canvas>
+    <div class="cam-actions">
+      <button class="btn btn-primary" onclick="capturePhoto()">📸 Chụp</button>
+      <button class="btn btn-secondary" onclick="closeCamera()">Hủy</button>
+    </div>
+  </div>
+</div>
 <script>
 /* ============================================================
    DATA LAYER
@@ -198,6 +231,7 @@ const DB_KEY = 'nhaviet_rental_db_v1';
 
 function defaultDB() {
   const today = new Date().toISOString().slice(0,10);
+  const emptyIdCard = () => ({ number:'', issueDate:'', issuePlace:'', expiryDate:'', frontImage:'', backImage:'', portraitImage:'' });
   return {
     rooms: [
       { id:'R1', name:'Phòng 101', type:'Phòng đơn', capacity:2, floor:'Tầng 1', status:'Sẵn sàng', hygiene:'Sạch', houseType:false, basePrice:350000, weekendPrice:450000, includedHours:2, extraHourPrice:50000, note:'' },
@@ -210,15 +244,15 @@ function defaultDB() {
       { id:'B1', roomId:'R2', customerName:'Nguyễn Văn An', phone:'0901234567', guests:3,
         checkIn: today+'T14:00', checkOut: today+'T12:00', status:'Đã xác nhận', source:'Trực tiếp',
         pricePerUnit:500000, unit:'Đêm', weekendPrice:650000, totalPrice:1000000, paid:500000,
-        services:[], note:'Khách quen', createdAt: today },
+        services:[], note:'Khách quen', createdAt: today, idCard: emptyIdCard() },
       { id:'B2', roomId:'R5', customerName:'Trần Thị Bình', phone:'0912345678', guests:8,
         checkIn: today+'T15:00', checkOut: today+'T11:00', status:'Đang ở', source:'Booking.com',
         pricePerUnit:2500000, unit:'Đêm', weekendPrice:3000000, totalPrice:2500000, paid:2500000,
-        services:[], note:'Đoàn gia đình', createdAt: today },
+        services:[], note:'Đoàn gia đình', createdAt: today, idCard: emptyIdCard() },
       { id:'B3', roomId:'R1', customerName:'Lê Văn Cường', phone:'0923456789', guests:1,
         checkIn: today+'T18:00', checkOut: today+'T22:00', status:'Chờ nhận phòng', source:'Trực tiếp',
         pricePerUnit:350000, unit:'Giờ', weekendPrice:450000, totalPrice:350000, paid:0,
-        services:[], note:'Thuê theo giờ', createdAt: today },
+        services:[], note:'Thuê theo giờ', createdAt: today, idCard: emptyIdCard() },
     ],
     services: [
       { id:'S1', name:'Nước uống', price:15000, unit:'chai' },
@@ -260,15 +294,20 @@ function loadDB() {
       if (!d.googleSheets) d.googleSheets = { webAppUrl:'', secret:'', autoSync:false, interval:15000, lastSync:null };
       if (!d.googleSheets.interval) d.googleSheets.interval = 15000;
       if (!d._seq) d._seq = { room:10, booking:10, service:10, txn:10 };
+      (d.bookings || []).forEach(b => {
+        if (!b.idCard) b.idCard = { number:'', issueDate:'', issuePlace:'', expiryDate:'', frontImage:'', backImage:'', portraitImage:'' };
+      });
       return d;
     }
   } catch (e) {}
   return defaultDB();
 }
+
 function saveDB() {
   DB.bookings.forEach(b => recalcBooking(b));
   localStorage.setItem(DB_KEY, JSON.stringify(DB));
 }
+
 function uid(prefix, key) {
   DB._seq[key] = (DB._seq[key] || 1) + 1;
   return prefix + DB._seq[key];
@@ -348,6 +387,150 @@ function findConflicts(roomId, checkIn, checkOut, excludeId) {
 }
 
 /* ============================================================
+   XỬ LÝ ẢNH CCCD
+   ============================================================ */
+const CCCD = {
+  async compressImage(file, maxSize = 800, quality = 0.7) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxSize || height > maxSize) {
+            if (width > height) { height = Math.round(height * maxSize / width); width = maxSize; }
+            else { width = Math.round(width * maxSize / height); height = maxSize; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width; canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = reject;
+        img.src = e.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  },
+
+  async compressImageDataURL(dataUrl, maxSize = 800, quality = 0.7) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxSize || height > maxSize) {
+          if (width > height) { height = Math.round(height * maxSize / width); width = maxSize; }
+          else { width = Math.round(width * maxSize / height); height = maxSize; }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = reject;
+      img.src = dataUrl;
+    });
+  },
+
+  async handleFile(input, bookingId, field) {
+    const file = input.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { alert('Vui lòng chọn file ảnh'); return; }
+    try {
+      const base64 = await this.compressImage(file);
+      this._applyImage(bookingId, field, base64);
+    } catch (err) {
+      alert('Lỗi xử lý ảnh: ' + err.message);
+    }
+  },
+
+  _applyImage(bookingId, field, base64) {
+    // Lưu vào form tạm
+    if (!window._currentBookingForm) window._currentBookingForm = { idCard: {} };
+    if (!window._currentBookingForm.idCard) window._currentBookingForm.idCard = {};
+    window._currentBookingForm.idCard[field] = base64;
+
+    // Nếu booking đã tồn tại trong DB, cập nhật luôn
+    if (bookingId && !String(bookingId).startsWith('NEW_')) {
+      const b = DB.bookings.find(x => x.id === bookingId);
+      if (b) {
+        if (!b.idCard) b.idCard = {};
+        b.idCard[field] = base64;
+        saveDB();
+      }
+    }
+
+    // Cập nhật UI
+    const slot = document.getElementById(`cccd-slot-${field}`);
+    if (slot) {
+      slot.classList.add('has-image');
+      slot.innerHTML = `
+        <button class="remove-btn" onclick="event.stopPropagation();CCCD.removeImage('${bookingId}','${field}')">✕</button>
+        <img src="${base64}" alt="${field}">
+      `;
+    }
+  },
+
+  removeImage(bookingId, field) {
+    if (window._currentBookingForm?.idCard) window._currentBookingForm.idCard[field] = '';
+    if (bookingId && !String(bookingId).startsWith('NEW_')) {
+      const b = DB.bookings.find(x => x.id === bookingId);
+      if (b && b.idCard) { b.idCard[field] = ''; saveDB(); }
+    }
+    const slot = document.getElementById(`cccd-slot-${field}`);
+    if (slot) {
+      slot.classList.remove('has-image');
+      slot.innerHTML = `
+        <div class="label">${field === 'frontImage' ? 'Mặt trước' : field === 'backImage' ? 'Mặt sau' : 'Chân dung'}</div>
+        <div style="font-size:22px;">📷</div>
+        <div class="hint">Nhấn để chụp / chọn ảnh</div>
+        <input type="file" accept="image/*" capture="environment" onchange="CCCD.handleFile(this,'${bookingId}','${field}')">
+      `;
+      const input = slot.querySelector('input');
+      slot.onclick = () => input.click();
+    }
+  },
+
+  openCamera(field, bookingId) {
+    window._cameraField = field;
+    window._cameraBookingId = bookingId;
+    const modal = document.getElementById('camera-modal');
+    modal.classList.add('show');
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+      .then(stream => {
+        window._cameraStream = stream;
+        document.getElementById('camera-video').srcObject = stream;
+      })
+      .catch(err => {
+        alert('Không mở được camera: ' + err.message + '\nHãy chọn ảnh từ file.');
+        closeCamera();
+      });
+  },
+
+  async capturePhoto() {
+    const video = document.getElementById('camera-video');
+    const canvas = document.getElementById('camera-canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0);
+    const base64 = await this.compressImageDataURL(canvas.toDataURL('image/jpeg', 0.8));
+    this._applyImage(window._cameraBookingId, window._cameraField, base64);
+    closeCamera();
+  }
+};
+
+function closeCamera() {
+  document.getElementById('camera-modal').classList.remove('show');
+  if (window._cameraStream) {
+    window._cameraStream.getTracks().forEach(t => t.stop());
+    window._cameraStream = null;
+  }
+}
+/* ============================================================
    GOOGLE SHEETS SYNC — ĐA NGƯỜI DÙNG
    ============================================================ */
 const GS = {
@@ -362,9 +545,7 @@ const GS = {
   },
 
   async call(action, payload = {}) {
-    if (!this.isConfigured()) {
-      return { ok: false, error: 'Chưa cấu hình Google Sheets Web App URL' };
-    }
+    if (!this.isConfigured()) return { ok: false, error: 'Chưa cấu hình Google Sheets Web App URL' };
     const url = new URL(DB.googleSheets.webAppUrl);
     url.searchParams.set('action', action);
     if (DB.googleSheets.secret) url.searchParams.set('secret', DB.googleSheets.secret);
@@ -388,34 +569,48 @@ const GS = {
   },
 
   async ping() {
-    if (!this.isConfigured()) {
-      this.updateStatus('offline', 'Chưa kết nối Sheets');
-      return false;
-    }
+    if (!this.isConfigured()) { this.updateStatus('offline', 'Chưa kết nối Sheets'); return false; }
     this.updateStatus('syncing', 'Đang kiểm tra...');
     const r = await this.call('ping');
-    if (r.ok) {
-      this.updateStatus('online', 'Đã kết nối Sheets');
-      return true;
-    } else {
-      this.updateStatus('offline', 'Lỗi kết nối Sheets');
-      return false;
-    }
+    if (r.ok) { this.updateStatus('online', 'Đã kết nối Sheets'); return true; }
+    this.updateStatus('offline', 'Lỗi kết nối Sheets');
+    return false;
   },
 
   dataSignature(data) {
     return JSON.stringify({
-      rooms: (data.rooms || []).map(r => ({ id:r.id, name:r.name, status:r.status, hygiene:r.hygiene, basePrice:r.basePrice, weekendPrice:r.weekendPrice })),
+      rooms: (data.rooms || []).map(r => ({ id:r.id, name:r.name, status:r.status, hygiene:r.hygiene, basePrice:r.basePrice })),
       bookings: (data.bookings || []).map(b => ({ id:b.id, status:b.status, totalPrice:b.totalPrice, paid:b.paid, checkIn:b.checkIn, checkOut:b.checkOut, roomId:b.roomId, customerName:b.customerName, phone:b.phone, guests:b.guests, note:b.note })),
-      transactions: (data.transactions || []).map(t => ({ id:t.id, amount:t.amount, type:t.type, category:t.category, date:t.date, bookingId:t.bookingId })),
-      services: (data.services || []).map(s => ({ id:s.id, name:s.name, price:s.price, unit:s.unit }))
+      transactions: (data.transactions || []).map(t => ({ id:t.id, amount:t.amount, type:t.type, category:t.category, date:t.date })),
+      services: (data.services || []).map(s => ({ id:s.id, name:s.name, price:s.price }))
     });
   },
 
   applyDataFromSheets(data) {
     let changed = false;
     if (data.rooms && data.rooms.length) { DB.rooms = data.rooms; changed = true; }
-    if (data.bookings) { DB.bookings = data.bookings.map(b => recalcBooking(b)); changed = true; }
+    if (data.bookings) {
+      // Giữ ảnh CCCD cục bộ nếu có, gộp với dữ liệu từ Sheets
+      const localMap = {};
+      DB.bookings.forEach(b => { localMap[b.id] = b.idCard || {}; });
+      DB.bookings = data.bookings.map(b => {
+        const localIdc = localMap[b.id] || {};
+        const serverIdc = b.idCard || {};
+        return recalcBooking({
+          ...b,
+          idCard: {
+            number: serverIdc.number || localIdc.number || '',
+            issueDate: serverIdc.issueDate || localIdc.issueDate || '',
+            issuePlace: serverIdc.issuePlace || localIdc.issuePlace || '',
+            expiryDate: serverIdc.expiryDate || localIdc.expiryDate || '',
+            frontImage: localIdc.frontImage || '',
+            backImage: localIdc.backImage || '',
+            portraitImage: localIdc.portraitImage || ''
+          }
+        });
+      });
+      changed = true;
+    }
     if (data.transactions) { DB.transactions = data.transactions; changed = true; }
     if (data.services && data.services.length) { DB.services = data.services; changed = true; }
 
@@ -441,15 +636,12 @@ const GS = {
     if (this.isPulling) return { ok: false, error: 'Đang kéo dữ liệu' };
     this.isPulling = true;
     if (!silent) this.updateStatus('syncing', 'Đang tải...');
-
     const r = await this.call('getAll');
     this.isPulling = false;
-
     if (r.ok) {
       const newSig = this.dataSignature(r);
       const oldSig = this.lastPullSignature || this.dataSignature(DB);
       const hasChanges = newSig !== oldSig;
-
       if (hasChanges) {
         this.applyDataFromSheets(r);
         this.lastPullSignature = newSig;
@@ -461,25 +653,31 @@ const GS = {
       }
       this.updateStatus('online', 'Đã đồng bộ ' + new Date().toLocaleTimeString('vi-VN'));
       return { ok: true, changed: hasChanges, data: r };
-    } else {
-      this.updateStatus('offline', 'Lỗi tải dữ liệu');
-      return r;
     }
+    this.updateStatus('offline', 'Lỗi tải dữ liệu');
+    return r;
   },
 
   async pushAll(silent = false) {
     if (this.isPushing) return { ok: false, error: 'Đang đẩy dữ liệu' };
     this.isPushing = true;
     if (!silent) this.updateStatus('syncing', 'Đang đồng bộ...');
-
+    // Không gửi ảnh CCCD lên Sheets
     const r = await this.call('syncAll', {
-      bookings: DB.bookings.map(b => ({ ...b, roomName: getRoom(b.roomId)?.name || '' })),
+      bookings: DB.bookings.map(b => ({
+        ...b,
+        roomName: getRoom(b.roomId)?.name || '',
+        idCard: b.idCard ? {
+          number: b.idCard.number, issueDate: b.idCard.issueDate,
+          issuePlace: b.idCard.issuePlace, expiryDate: b.idCard.expiryDate,
+          frontImage: b.idCard.frontImage ? 'YES' : ''
+        } : null
+      })),
       rooms: DB.rooms,
       transactions: DB.transactions,
       services: DB.services
     });
     this.isPushing = false;
-
     if (r.ok) {
       DB.googleSheets.lastSync = new Date().toISOString();
       saveDB();
@@ -504,38 +702,23 @@ const GS = {
   },
 
   stopAutoPull() {
-    if (this.autoPullTimer) {
-      clearInterval(this.autoPullTimer);
-      this.autoPullTimer = null;
-    }
+    if (this.autoPullTimer) { clearInterval(this.autoPullTimer); this.autoPullTimer = null; }
   }
 };
 
 async function syncPush() {
-  if (!GS.isConfigured()) {
-    alert('Vui lòng cấu hình Google Sheets Web App URL trong trang Cài đặt trước.');
-    return;
-  }
+  if (!GS.isConfigured()) { alert('Vui lòng cấu hình Google Sheets Web App URL.'); return; }
   const r = await GS.pushAll();
-  if (r.ok) {
-    alert(`✅ Đã đồng bộ lên Google Sheets!\nBookings: ${r.results?.bookings?.count || 0}\nRooms: ${r.results?.rooms?.count || 0}\nTransactions: ${r.results?.transactions?.count || 0}\nServices: ${r.results?.services?.count || 0}`);
-  } else {
-    alert('❌ Lỗi: ' + (r.error || 'Không rõ'));
-  }
+  if (r.ok) alert(`✅ Đã đồng bộ lên Google Sheets!\nBookings: ${r.results?.bookings?.count || 0}\nRooms: ${r.results?.rooms?.count || 0}\nTransactions: ${r.results?.transactions?.count || 0}\nServices: ${r.results?.services?.count || 0}`);
+  else alert('❌ Lỗi: ' + (r.error || 'Không rõ'));
 }
 
 async function syncPull() {
-  if (!GS.isConfigured()) {
-    alert('Vui lòng cấu hình Google Sheets Web App URL trong trang Cài đặt trước.');
-    return;
-  }
+  if (!GS.isConfigured()) { alert('Vui lòng cấu hình Google Sheets Web App URL.'); return; }
   if (!confirm('Tải dữ liệu từ Google Sheets sẽ ghi đè dữ liệu hiện tại. Tiếp tục?')) return;
   const r = await GS.pullAll();
-  if (r.ok) {
-    alert(r.changed ? '✅ Đã tải dữ liệu mới từ Google Sheets!' : 'ℹ️ Dữ liệu đã đồng bộ, không có thay đổi.');
-  } else {
-    alert('❌ Lỗi: ' + (r.error || 'Không rõ'));
-  }
+  if (r.ok) alert(r.changed ? '✅ Đã tải dữ liệu mới!' : 'ℹ️ Dữ liệu đã đồng bộ.');
+  else alert('❌ Lỗi: ' + (r.error || 'Không rõ'));
 }
 
 function autoSyncIfEnabled() {
@@ -548,14 +731,11 @@ function autoSyncIfEnabled() {
    ============================================================ */
 const EXCEL = {
   sheetFromRows(rows, sheetName) {
-    if (!rows || !rows.length) {
-      return { ws: XLSX.utils.aoa_to_sheet([['Không có dữ liệu']]), name: sheetName };
-    }
+    if (!rows || !rows.length) return { ws: XLSX.utils.aoa_to_sheet([['Không có dữ liệu']]), name: sheetName };
     const ws = XLSX.utils.json_to_sheet(rows);
-    const cols = Object.keys(rows[0]).map(k => ({
+    ws['!cols'] = Object.keys(rows[0]).map(k => ({
       wch: Math.max(k.length + 2, ...rows.map(r => String(r[k] ?? '').length + 2))
     }));
-    ws['!cols'] = cols;
     return { ws, name: sheetName };
   },
   buildWorkbook(sheets) {
@@ -570,8 +750,12 @@ function excelBookingsData() {
   return DB.bookings.map(b => {
     const r = getRoom(b.roomId);
     const debt = (b.totalPrice || 0) - (b.paid || 0);
+    const idc = b.idCard || {};
     return {
       'Mã booking': b.id, 'Tên khách': b.customerName, 'SĐT': b.phone || '',
+      'Số CCCD': idc.number || '', 'Ngày cấp': idc.issueDate || '',
+      'Nơi cấp': idc.issuePlace || '', 'Ngày hết hạn': idc.expiryDate || '',
+      'Có ảnh CCCD': idc.frontImage ? 'Có' : 'Không',
       'Phòng/Nhà': r?.name || '', 'Loại': r?.type || '', 'Số khách': b.guests || 1,
       'Nhận phòng': parseDT(b.checkIn)?.toLocaleString('vi-VN') || '',
       'Trả phòng': parseDT(b.checkOut)?.toLocaleString('vi-VN') || '',
@@ -748,8 +932,11 @@ function exportBookingsExcel() {
   const rows = list.map(b => {
     const r = getRoom(b.roomId);
     const debt = (b.totalPrice || 0) - (b.paid || 0);
+    const idc = b.idCard || {};
     return {
       'Mã booking': b.id, 'Tên khách': b.customerName, 'SĐT': b.phone || '',
+      'Số CCCD': idc.number || '', 'Ngày cấp': idc.issueDate || '',
+      'Nơi cấp': idc.issuePlace || '', 'Ngày hết hạn': idc.expiryDate || '',
       'Phòng/Nhà': r?.name || '', 'Nhận': parseDT(b.checkIn)?.toLocaleString('vi-VN') || '',
       'Trả': parseDT(b.checkOut)?.toLocaleString('vi-VN') || '', 'Số khách': b.guests || 1,
       'Nguồn': b.source || '', 'Trạng thái': b.status || '',
@@ -839,9 +1026,6 @@ function navigate(view) {
 }
 document.querySelectorAll('.sidebar nav a').forEach(a => a.addEventListener('click', () => navigate(a.dataset.view)));
 
-/* ============================================================
-   MODAL
-   ============================================================ */
 function openModal(title, bodyHTML, footHTML) {
   document.getElementById('modal-title').textContent = title;
   document.getElementById('modal-body').innerHTML = bodyHTML;
@@ -850,7 +1034,6 @@ function openModal(title, bodyHTML, footHTML) {
 }
 function closeModal() { document.getElementById('modal-overlay').classList.remove('show'); }
 document.getElementById('modal-overlay').addEventListener('click', e => { if (e.target.id === 'modal-overlay') closeModal(); });
-
 /* ============================================================
    DASHBOARD
    ============================================================ */
@@ -947,8 +1130,13 @@ function renderBookings() {
           ${list.map(b => {
             const room = getRoom(b.roomId);
             const debt = (b.totalPrice||0) - (b.paid||0);
+            const idc = b.idCard || {};
             return `<tr>
-              <td><b>${b.customerName}</b><br><span class="muted">${b.phone||''}</span></td>
+              <td>
+                <b>${b.customerName}</b><br><span class="muted">${b.phone||''}</span>
+                ${idc.frontImage ? `<br><img src="${idc.frontImage}" class="cccd-thumb" onclick="openIdCardViewer('${b.id}')" title="Xem CCCD">` : ''}
+                ${idc.number ? `<br><span class="muted">CCCD: ${idc.number}</span>` : ''}
+              </td>
               <td>${room?.name || '—'}<br><span class="muted">${room?.type||''}</span></td>
               <td>${parseDT(b.checkIn)?.toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) || '—'}</td>
               <td>${parseDT(b.checkOut)?.toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) || '—'}</td>
@@ -975,6 +1163,10 @@ function openBookingModal(id) {
   const b = id ? DB.bookings.find(x => x.id === id) : null;
   const today = new Date().toISOString().slice(0,10);
   const rooms = DB.rooms;
+  const idc = b?.idCard || { number:'', issueDate:'', issuePlace:'', expiryDate:'', frontImage:'', backImage:'', portraitImage:'' };
+  const bookingIdForImage = b?.id || 'NEW_' + Date.now();
+  window._currentBookingForm = { idCard: { ...idc } };
+
   const html = `
     <div class="form-grid">
       <div class="field"><label>Tên khách *</label><input id="f-name" value="${b?.customerName||''}" placeholder="Nguyễn Văn A"></div>
@@ -999,6 +1191,39 @@ function openBookingModal(id) {
       <div class="field"><label>Đã thu (VNĐ)</label><input type="number" id="f-paid" value="${b?.paid||0}"></div>
       <div class="field full"><label>Ghi chú</label><textarea id="f-note">${b?.note||''}</textarea></div>
     </div>
+
+    <div class="divider"></div>
+    <div class="sec-head"><h3 style="font-size:14px;">🪪 Thông tin CCCD / Giấy tờ tùy thân</h3></div>
+    <div class="form-grid">
+      <div class="field"><label>Số CCCD</label><input id="f-id-number" value="${idc.number||''}" placeholder="001234567890"></div>
+      <div class="field"><label>Ngày cấp</label><input type="date" id="f-id-date" value="${idc.issueDate||''}"></div>
+      <div class="field"><label>Nơi cấp</label><input id="f-id-place" value="${idc.issuePlace||''}" placeholder="Cục CSQLHC về TTXH"></div>
+      <div class="field"><label>Ngày hết hạn</label><input type="date" id="f-id-expiry" value="${idc.expiryDate||''}"></div>
+    </div>
+
+    <div class="cccd-section">
+      <div class="cccd-grid">
+        ${['frontImage', 'backImage', 'portraitImage'].map(field => {
+          const label = field === 'frontImage' ? 'Mặt trước' : field === 'backImage' ? 'Mặt sau' : 'Chân dung';
+          const hasImg = idc[field];
+          return `
+            <div class="cccd-slot ${hasImg ? 'has-image' : ''}" id="cccd-slot-${field}">
+              ${hasImg ? `
+                <button class="remove-btn" onclick="event.stopPropagation();CCCD.removeImage('${bookingIdForImage}','${field}')">✕</button>
+                <img src="${hasImg}" alt="${label}">
+              ` : `
+                <div class="label">${label}</div>
+                <div style="font-size:22px;">📷</div>
+                <div class="hint">Nhấn để chụp / chọn ảnh</div>
+              `}
+              <input type="file" accept="image/*" capture="environment" onchange="CCCD.handleFile(this,'${bookingIdForImage}','${field}')">
+            </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="muted" style="margin-top:6px;">Ảnh được nén tự động (tối đa 800px). Chỉ lưu cục bộ, không đồng bộ lên Google Sheets.</div>
+    </div>
+
     <div class="divider"></div>
     <div class="sec-head"><h3 style="font-size:14px;">🛎️ Dịch vụ phát sinh</h3>
       <button class="btn btn-sm btn-secondary" onclick="addServiceRow()">+ Thêm dịch vụ</button>
@@ -1009,6 +1234,15 @@ function openBookingModal(id) {
   const foot = `<button class="btn btn-secondary" onclick="closeModal()">Hủy</button>
     <button class="btn btn-primary" onclick="saveBooking('${id||''}')">💾 Lưu booking</button>`;
   openModal(b ? '✏️ Sửa booking' : '➕ Thêm booking', html, foot);
+
+  ['frontImage', 'backImage', 'portraitImage'].forEach(field => {
+    const slot = document.getElementById(`cccd-slot-${field}`);
+    if (slot) {
+      const input = slot.querySelector('input[type=file]');
+      slot.onclick = () => input.click();
+    }
+  });
+
   setTimeout(() => {
     ['f-room','f-checkin','f-checkout'].forEach(fid => document.getElementById(fid).addEventListener('change', checkConflictInForm));
     checkConflictInForm();
@@ -1071,6 +1305,16 @@ function saveBooking(id) {
     if (svc) services.push({ id: svc.id, name: svc.name, qty: parseFloat(inputs[0].value)||1, amount: parseFloat(inputs[1].value)||0 });
   });
 
+  const idCard = {
+    number: document.getElementById('f-id-number')?.value.trim() || '',
+    issueDate: document.getElementById('f-id-date')?.value || '',
+    issuePlace: document.getElementById('f-id-place')?.value.trim() || '',
+    expiryDate: document.getElementById('f-id-expiry')?.value || '',
+    frontImage: window._currentBookingForm?.idCard?.frontImage || '',
+    backImage: window._currentBookingForm?.idCard?.backImage || '',
+    portraitImage: window._currentBookingForm?.idCard?.portraitImage || ''
+  };
+
   const data = {
     customerName: name,
     phone: document.getElementById('f-phone').value.trim(),
@@ -1085,10 +1329,11 @@ function saveBooking(id) {
     paid: parseFloat(document.getElementById('f-paid').value)||0,
     note: document.getElementById('f-note').value.trim(),
     services,
+    idCard
   };
 
   const conflicts = findConflicts(roomId, checkIn, checkOut, id);
-  if (conflicts.length && !confirm(`Có ${conflicts.length} booking trùng lịch với phòng này. Vẫn lưu?`)) return;
+  if (conflicts.length && !confirm(`Có ${conflicts.length} booking trùng lịch. Vẫn lưu?`)) return;
 
   if (id) {
     const b = DB.bookings.find(x => x.id === id);
@@ -1099,6 +1344,7 @@ function saveBooking(id) {
     recalcBooking(b);
     DB.bookings.push(b);
   }
+  window._currentBookingForm = null;
   saveDB(); closeModal(); renderBookings();
   autoSyncIfEnabled();
 }
@@ -1111,6 +1357,25 @@ function deleteBooking(id) {
   autoSyncIfEnabled();
 }
 
+function openIdCardViewer(bookingId) {
+  const b = DB.bookings.find(x => x.id === bookingId);
+  if (!b || !b.idCard) { alert('Không có ảnh CCCD'); return; }
+  const idc = b.idCard;
+  const html = `
+    <div style="text-align:center;">
+      <h3 style="margin-bottom:10px;">${b.customerName}</h3>
+      <div class="muted" style="margin-bottom:10px;">
+        Số CCCD: <b>${idc.number || '—'}</b> • Ngày cấp: ${idc.issueDate || '—'} • Nơi cấp: ${idc.issuePlace || '—'}
+      </div>
+      <div style="display:grid;grid-template-columns:1fr;gap:12px;">
+        ${idc.frontImage ? `<div><div class="muted">Mặt trước</div><img src="${idc.frontImage}" style="max-width:100%;border-radius:8px;"></div>` : ''}
+        ${idc.backImage ? `<div><div class="muted">Mặt sau</div><img src="${idc.backImage}" style="max-width:100%;border-radius:8px;"></div>` : ''}
+        ${idc.portraitImage ? `<div><div class="muted">Chân dung</div><img src="${idc.portraitImage}" style="max-width:100%;border-radius:8px;"></div>` : ''}
+      </div>
+    </div>
+  `;
+  openModal('🪪 CCCD khách hàng', html, `<button class="btn btn-secondary" onclick="closeModal()">Đóng</button>`);
+}
 /* ============================================================
    CALENDAR (GANTT)
    ============================================================ */
@@ -1160,11 +1425,6 @@ function renderCalendar() {
             return `<div class="gantt-track">${bars}</div>`;
           }).join('')}
         </div>
-      </div>
-      <div style="margin-top:14px;display:flex;gap:16px;font-size:12px;color:#666;flex-wrap:wrap;">
-        <span><span style="display:inline-block;width:12px;height:12px;background:#2563eb;border-radius:3px;vertical-align:middle;"></span> Đã xác nhận / Đặt trước</span>
-        <span><span style="display:inline-block;width:12px;height:12px;background:#16a34a;border-radius:3px;vertical-align:middle;"></span> Đang ở</span>
-        <span><span style="display:inline-block;width:12px;height:12px;background:#d97706;border-radius:3px;vertical-align:middle;"></span> Chờ xác nhận</span>
       </div>
     </div>
   `;
@@ -1619,7 +1879,7 @@ function renderReports() {
 }
 
 /* ============================================================
-   SETTINGS + GOOGLE SHEETS CONFIG
+   SETTINGS
    ============================================================ */
 function renderSettings() {
   const s = DB.settings;
@@ -1642,7 +1902,7 @@ function renderSettings() {
     <div class="panel">
       <h3>☁️ Kết nối Google Sheets — Đồng bộ đa người dùng</h3>
       <div class="alert alert-info">
-        <div>Mọi thiết bị đọc/ghi cùng một Google Sheet. Bật <b>Đồng bộ tự động</b> để kéo dữ liệu mới theo chu kỳ và đẩy thay đổi ngay khi lưu.</div>
+        <div>Mọi thiết bị đọc/ghi cùng một Google Sheet. Ảnh CCCD chỉ lưu cục bộ, không đồng bộ.</div>
       </div>
       <div class="form-grid">
         <div class="field full">
@@ -1719,13 +1979,9 @@ function saveGoogleSheetsConfig() {
   DB.googleSheets.interval = interval;
   saveDB();
   alert('Đã lưu cấu hình Google Sheets');
-
   if (GS.isConfigured()) {
     GS.ping().then(ok => {
-      if (ok) {
-        GS.pullAll(true);
-        GS.startAutoPull(interval);
-      }
+      if (ok) { GS.pullAll(true); GS.startAutoPull(interval); }
     });
   }
   renderSettings();
@@ -1733,11 +1989,8 @@ function saveGoogleSheetsConfig() {
 
 async function testGoogleSheetsConnection() {
   const ok = await GS.ping();
-  if (ok) {
-    alert('✅ Kết nối thành công! Google Sheets đã sẵn sàng nhận dữ liệu.');
-  } else {
-    alert('❌ Không kết nối được. Kiểm tra lại URL, Secret và quyền truy cập Web App (Anyone).');
-  }
+  if (ok) alert('✅ Kết nối thành công!');
+  else alert('❌ Không kết nối được. Kiểm tra URL, Secret và quyền Web App (Anyone).');
 }
 
 function exportData() {
@@ -1759,6 +2012,9 @@ function importData(e) {
       if (!DB.googleSheets) DB.googleSheets = { webAppUrl:'', secret:'', autoSync:false, interval:15000, lastSync:null };
       if (!DB.googleSheets.interval) DB.googleSheets.interval = 15000;
       if (!DB._seq) DB._seq = { room:10, booking:10, service:10, txn:10 };
+      (DB.bookings || []).forEach(b => {
+        if (!b.idCard) b.idCard = { number:'', issueDate:'', issuePlace:'', expiryDate:'', frontImage:'', backImage:'', portraitImage:'' };
+      });
       saveDB(); navigate(currentView); alert('Nhập dữ liệu thành công!');
     } catch (err) { alert('File không hợp lệ: ' + err.message); }
   };
@@ -1776,16 +2032,15 @@ function init() {
   if (!DB._seq) DB._seq = { room: 10, booking: 10, service: 10, txn: 10 };
   if (!DB.googleSheets) DB.googleSheets = { webAppUrl:'', secret:'', autoSync:false, interval:15000, lastSync:null };
   if (!DB.googleSheets.interval) DB.googleSheets.interval = 15000;
+  (DB.bookings || []).forEach(b => {
+    if (!b.idCard) b.idCard = { number:'', issueDate:'', issuePlace:'', expiryDate:'', frontImage:'', backImage:'', portraitImage:'' };
+  });
   DB.bookings.forEach(b => recalcBooking(b));
   saveDB();
   navigate('dashboard');
-
   if (GS.isConfigured()) {
     GS.ping().then(ok => {
-      if (ok) {
-        GS.pullAll(true);
-        GS.startAutoPull(DB.googleSheets.interval);
-      }
+      if (ok) { GS.pullAll(true); GS.startAutoPull(DB.googleSheets.interval); }
     });
   }
 }
