@@ -126,11 +126,7 @@
   .money.neg { color: #dc2626; font-weight: 600; }
   .divider { height: 1px; background: #eef0f4; margin: 14px 0; }
 
-  /* Trạng thái đồng bộ */
-  .sync-indicator {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 4px 10px; border-radius: 20px; font-size: 11.5px; font-weight: 600;
-  }
+  .sync-indicator { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 20px; font-size: 11.5px; font-weight: 600; }
   .sync-indicator.online { background: #dcfce7; color: #166534; }
   .sync-indicator.offline { background: #f0f0f0; color: #888; }
   .sync-indicator.syncing { background: #fef9c3; color: #854d0e; }
@@ -247,6 +243,7 @@ function defaultDB() {
       webAppUrl: '',
       secret: '',
       autoSync: false,
+      interval: 15000,
       lastSync: null
     },
     _seq: { room: 6, booking: 4, service: 7, txn: 3 }
@@ -260,8 +257,8 @@ function loadDB() {
     const raw = localStorage.getItem(DB_KEY);
     if (raw) {
       const d = JSON.parse(raw);
-      // Đảm bảo có các trường mới
-      if (!d.googleSheets) d.googleSheets = { webAppUrl:'', secret:'', autoSync:false, lastSync:null };
+      if (!d.googleSheets) d.googleSheets = { webAppUrl:'', secret:'', autoSync:false, interval:15000, lastSync:null };
+      if (!d.googleSheets.interval) d.googleSheets.interval = 15000;
       if (!d._seq) d._seq = { room:10, booking:10, service:10, txn:10 };
       return d;
     }
@@ -351,11 +348,17 @@ function findConflicts(roomId, checkIn, checkOut, excludeId) {
 }
 
 /* ============================================================
-   GOOGLE SHEETS SYNC
+   GOOGLE SHEETS SYNC — ĐA NGƯỜI DÙNG
    ============================================================ */
 const GS = {
+  autoPullTimer: null,
+  lastPullSignature: null,
+  isPulling: false,
+  isPushing: false,
+
   isConfigured() {
-    return DB.googleSheets && DB.googleSheets.webAppUrl && DB.googleSheets.webAppUrl.includes('script.google.com');
+    return DB.googleSheets && DB.googleSheets.webAppUrl &&
+           DB.googleSheets.webAppUrl.includes('script.google.com');
   },
 
   async call(action, payload = {}) {
@@ -400,42 +403,110 @@ const GS = {
     }
   },
 
-  /* Đẩy toàn bộ dữ liệu lên Sheets */
-  async pushAll() {
-    this.updateStatus('syncing', 'Đang đồng bộ...');
+  dataSignature(data) {
+    return JSON.stringify({
+      rooms: (data.rooms || []).map(r => ({ id:r.id, name:r.name, status:r.status, hygiene:r.hygiene, basePrice:r.basePrice, weekendPrice:r.weekendPrice })),
+      bookings: (data.bookings || []).map(b => ({ id:b.id, status:b.status, totalPrice:b.totalPrice, paid:b.paid, checkIn:b.checkIn, checkOut:b.checkOut, roomId:b.roomId, customerName:b.customerName, phone:b.phone, guests:b.guests, note:b.note })),
+      transactions: (data.transactions || []).map(t => ({ id:t.id, amount:t.amount, type:t.type, category:t.category, date:t.date, bookingId:t.bookingId })),
+      services: (data.services || []).map(s => ({ id:s.id, name:s.name, price:s.price, unit:s.unit }))
+    });
+  },
+
+  applyDataFromSheets(data) {
+    let changed = false;
+    if (data.rooms && data.rooms.length) { DB.rooms = data.rooms; changed = true; }
+    if (data.bookings) { DB.bookings = data.bookings.map(b => recalcBooking(b)); changed = true; }
+    if (data.transactions) { DB.transactions = data.transactions; changed = true; }
+    if (data.services && data.services.length) { DB.services = data.services; changed = true; }
+
+    if (changed) {
+      const maxId = (arr, prefix) => {
+        let max = 0;
+        (arr || []).forEach(x => {
+          const m = String(x.id || '').match(new RegExp('^' + prefix + '(\\d+)$'));
+          if (m) max = Math.max(max, parseInt(m[1]));
+        });
+        return max;
+      };
+      DB._seq.room = Math.max(DB._seq.room || 1, maxId(DB.rooms, 'R') + 1);
+      DB._seq.booking = Math.max(DB._seq.booking || 1, maxId(DB.bookings, 'B') + 1);
+      DB._seq.service = Math.max(DB._seq.service || 1, maxId(DB.services, 'S') + 1);
+      DB._seq.txn = Math.max(DB._seq.txn || 1, maxId(DB.transactions, 'T') + 1);
+      saveDB();
+    }
+    return changed;
+  },
+
+  async pullAll(silent = false) {
+    if (this.isPulling) return { ok: false, error: 'Đang kéo dữ liệu' };
+    this.isPulling = true;
+    if (!silent) this.updateStatus('syncing', 'Đang tải...');
+
+    const r = await this.call('getAll');
+    this.isPulling = false;
+
+    if (r.ok) {
+      const newSig = this.dataSignature(r);
+      const oldSig = this.lastPullSignature || this.dataSignature(DB);
+      const hasChanges = newSig !== oldSig;
+
+      if (hasChanges) {
+        this.applyDataFromSheets(r);
+        this.lastPullSignature = newSig;
+        DB.googleSheets.lastSync = new Date().toISOString();
+        saveDB();
+        if (!document.getElementById('modal-overlay').classList.contains('show')) {
+          if (typeof navigate === 'function') navigate(currentView);
+        }
+      }
+      this.updateStatus('online', 'Đã đồng bộ ' + new Date().toLocaleTimeString('vi-VN'));
+      return { ok: true, changed: hasChanges, data: r };
+    } else {
+      this.updateStatus('offline', 'Lỗi tải dữ liệu');
+      return r;
+    }
+  },
+
+  async pushAll(silent = false) {
+    if (this.isPushing) return { ok: false, error: 'Đang đẩy dữ liệu' };
+    this.isPushing = true;
+    if (!silent) this.updateStatus('syncing', 'Đang đồng bộ...');
+
     const r = await this.call('syncAll', {
       bookings: DB.bookings.map(b => ({ ...b, roomName: getRoom(b.roomId)?.name || '' })),
       rooms: DB.rooms,
       transactions: DB.transactions,
       services: DB.services
     });
+    this.isPushing = false;
+
     if (r.ok) {
       DB.googleSheets.lastSync = new Date().toISOString();
       saveDB();
+      this.lastPullSignature = this.dataSignature(DB);
       this.updateStatus('online', 'Đã đồng bộ ' + new Date().toLocaleTimeString('vi-VN'));
-      return r;
     } else {
       this.updateStatus('offline', 'Lỗi đồng bộ');
-      return r;
     }
+    return r;
   },
 
-  /* Kéo dữ liệu từ Sheets về */
-  async pullAll() {
-    this.updateStatus('syncing', 'Đang tải...');
-    const r = await this.call('getAll');
-    if (r.ok) {
-      if (r.rooms && r.rooms.length) DB.rooms = r.rooms;
-      if (r.bookings && r.bookings.length) DB.bookings = r.bookings;
-      if (r.transactions && r.transactions.length) DB.transactions = r.transactions;
-      if (r.services && r.services.length) DB.services = r.services;
-      DB.googleSheets.lastSync = new Date().toISOString();
-      saveDB();
-      this.updateStatus('online', 'Đã tải ' + new Date().toLocaleTimeString('vi-VN'));
-      return r;
-    } else {
-      this.updateStatus('offline', 'Lỗi tải dữ liệu');
-      return r;
+  startAutoPull(intervalMs) {
+    if (this.autoPullTimer) clearInterval(this.autoPullTimer);
+    const ms = intervalMs || DB.googleSheets.interval || 15000;
+    this.autoPullTimer = setInterval(async () => {
+      if (!this.isConfigured()) return;
+      if (document.getElementById('modal-overlay').classList.contains('show')) return;
+      const active = document.activeElement;
+      if (active && ['INPUT','TEXTAREA','SELECT'].includes(active.tagName)) return;
+      await this.pullAll(true);
+    }, ms);
+  },
+
+  stopAutoPull() {
+    if (this.autoPullTimer) {
+      clearInterval(this.autoPullTimer);
+      this.autoPullTimer = null;
     }
   }
 };
@@ -447,7 +518,7 @@ async function syncPush() {
   }
   const r = await GS.pushAll();
   if (r.ok) {
-    alert(`✅ Đã đồng bộ lên Google Sheets!\nBookings: ${r.results?.bookings?.count || 0}\nRooms: ${r.results?.rooms?.count || 0}\nTransactions: ${r.results?.transactions?.count || 0}`);
+    alert(`✅ Đã đồng bộ lên Google Sheets!\nBookings: ${r.results?.bookings?.count || 0}\nRooms: ${r.results?.rooms?.count || 0}\nTransactions: ${r.results?.transactions?.count || 0}\nServices: ${r.results?.services?.count || 0}`);
   } else {
     alert('❌ Lỗi: ' + (r.error || 'Không rõ'));
   }
@@ -461,18 +532,15 @@ async function syncPull() {
   if (!confirm('Tải dữ liệu từ Google Sheets sẽ ghi đè dữ liệu hiện tại. Tiếp tục?')) return;
   const r = await GS.pullAll();
   if (r.ok) {
-    alert('✅ Đã tải dữ liệu từ Google Sheets!');
-    navigate(currentView);
+    alert(r.changed ? '✅ Đã tải dữ liệu mới từ Google Sheets!' : 'ℹ️ Dữ liệu đã đồng bộ, không có thay đổi.');
   } else {
     alert('❌ Lỗi: ' + (r.error || 'Không rõ'));
   }
 }
 
-/* Tự động đồng bộ sau khi lưu (nếu bật autoSync) */
 function autoSyncIfEnabled() {
-  if (DB.googleSheets && DB.googleSheets.autoSync && GS.isConfigured()) {
-    GS.pushAll().catch(() => {});
-  }
+  if (!DB.googleSheets?.autoSync || !GS.isConfigured()) return;
+  GS.pushAll(true);
 }
 
 /* ============================================================
@@ -656,7 +724,6 @@ function excelRoomScheduleData() {
   });
 }
 
-/* ---------- Hàm xuất ---------- */
 function exportAllExcel() {
   const wb = EXCEL.buildWorkbook([
     EXCEL.sheetFromRows(excelReportSummaryData(), 'Tổng hợp'),
@@ -1556,8 +1623,9 @@ function renderReports() {
    ============================================================ */
 function renderSettings() {
   const s = DB.settings;
-  const gs = DB.googleSheets || { webAppUrl:'', secret:'', autoSync:false, lastSync:null };
+  const gs = DB.googleSheets || { webAppUrl:'', secret:'', autoSync:false, interval:15000, lastSync:null };
   const lastSyncText = gs.lastSync ? new Date(gs.lastSync).toLocaleString('vi-VN') : 'Chưa đồng bộ lần nào';
+  const interval = gs.interval || 15000;
 
   document.getElementById('content').innerHTML = `
     <div class="panel">
@@ -1572,9 +1640,9 @@ function renderSettings() {
     </div>
 
     <div class="panel">
-      <h3>☁️ Kết nối Google Sheets</h3>
+      <h3>☁️ Kết nối Google Sheets — Đồng bộ đa người dùng</h3>
       <div class="alert alert-info">
-        <div>Để đồng bộ dữ liệu với Google Sheets, bạn cần triển khai Apps Script Web App (xem hướng dẫn bên dưới). Sau đó dán URL và Secret vào đây.</div>
+        <div>Mọi thiết bị đọc/ghi cùng một Google Sheet. Bật <b>Đồng bộ tự động</b> để kéo dữ liệu mới theo chu kỳ và đẩy thay đổi ngay khi lưu.</div>
       </div>
       <div class="form-grid">
         <div class="field full">
@@ -1592,27 +1660,23 @@ function renderSettings() {
             <option value="true" ${gs.autoSync?'selected':''}>Bật</option>
           </select>
         </div>
+        <div class="field">
+          <label>Chu kỳ kéo tự động</label>
+          <select id="gs-interval">
+            <option value="10000" ${interval===10000?'selected':''}>10 giây</option>
+            <option value="15000" ${interval===15000?'selected':''}>15 giây</option>
+            <option value="30000" ${interval===30000?'selected':''}>30 giây</option>
+            <option value="60000" ${interval===60000?'selected':''}>60 giây</option>
+          </select>
+        </div>
       </div>
       <div class="mt-10" style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn btn-primary" onclick="saveGoogleSheetsConfig()">💾 Lưu cấu hình</button>
         <button class="btn btn-sheets" onclick="testGoogleSheetsConnection()">🔌 Kiểm tra kết nối</button>
-        <button class="btn btn-sheets" onclick="syncPush()">⬆️ Đẩy dữ liệu lên Sheets</button>
-        <button class="btn btn-sheets" onclick="syncPull()">⬇️ Tải dữ liệu từ Sheets</button>
+        <button class="btn btn-sheets" onclick="syncPush()">⬆️ Đẩy dữ liệu</button>
+        <button class="btn btn-sheets" onclick="syncPull()">⬇️ Tải dữ liệu</button>
       </div>
       <div class="mt-10 muted">Lần đồng bộ cuối: <b>${lastSyncText}</b></div>
-
-      <div class="divider"></div>
-      <div style="font-size:12.5px;color:#555;line-height:1.7;">
-        <b>Hướng dẫn nhanh triển khai Apps Script:</b>
-        <ol style="margin:8px 0 0 20px;">
-          <li>Tạo Google Sheet mới, ghi lại Spreadsheet ID (chuỗi giữa <code>/d/</code> và <code>/edit</code> trong URL).</li>
-          <li>Mở <a href="https://script.google.com" target="_blank" style="color:#e94560;">script.google.com</a> → New project.</li>
-          <li>Dán code Apps Script (xem phần hướng dẫn bên dưới), thay <code>SHEET_ID</code> bằng ID của bạn.</li>
-          <li>Deploy → New deployment → Web app → Execute as: <b>Me</b> → Who has access: <b>Anyone</b>.</li>
-          <li>Sao chép URL kết thúc bằng <code>/exec</code> → dán vào ô Web App URL ở trên.</li>
-          <li>Nếu có đặt <code>SECRET</code> trong Apps Script, dán cùng giá trị vào ô Secret.</li>
-        </ol>
-      </div>
     </div>
 
     <div class="panel">
@@ -1651,9 +1715,19 @@ function saveGoogleSheetsConfig() {
   DB.googleSheets.webAppUrl = document.getElementById('gs-url').value.trim();
   DB.googleSheets.secret = document.getElementById('gs-secret').value.trim();
   DB.googleSheets.autoSync = document.getElementById('gs-auto').value === 'true';
+  const interval = parseInt(document.getElementById('gs-interval').value) || 15000;
+  DB.googleSheets.interval = interval;
   saveDB();
   alert('Đã lưu cấu hình Google Sheets');
-  GS.ping();
+
+  if (GS.isConfigured()) {
+    GS.ping().then(ok => {
+      if (ok) {
+        GS.pullAll(true);
+        GS.startAutoPull(interval);
+      }
+    });
+  }
   renderSettings();
 }
 
@@ -1682,7 +1756,8 @@ function importData(e) {
       if (!data.rooms || !data.bookings) throw new Error('Sai định dạng');
       if (!confirm('Nhập dữ liệu sẽ ghi đè dữ liệu hiện tại. Tiếp tục?')) return;
       DB = data;
-      if (!DB.googleSheets) DB.googleSheets = { webAppUrl:'', secret:'', autoSync:false, lastSync:null };
+      if (!DB.googleSheets) DB.googleSheets = { webAppUrl:'', secret:'', autoSync:false, interval:15000, lastSync:null };
+      if (!DB.googleSheets.interval) DB.googleSheets.interval = 15000;
       if (!DB._seq) DB._seq = { room:10, booking:10, service:10, txn:10 };
       saveDB(); navigate(currentView); alert('Nhập dữ liệu thành công!');
     } catch (err) { alert('File không hợp lệ: ' + err.message); }
@@ -1699,13 +1774,19 @@ function resetData() {
    ============================================================ */
 function init() {
   if (!DB._seq) DB._seq = { room: 10, booking: 10, service: 10, txn: 10 };
-  if (!DB.googleSheets) DB.googleSheets = { webAppUrl:'', secret:'', autoSync:false, lastSync:null };
+  if (!DB.googleSheets) DB.googleSheets = { webAppUrl:'', secret:'', autoSync:false, interval:15000, lastSync:null };
+  if (!DB.googleSheets.interval) DB.googleSheets.interval = 15000;
   DB.bookings.forEach(b => recalcBooking(b));
   saveDB();
   navigate('dashboard');
-  // Kiểm tra kết nối Google Sheets nếu đã cấu hình
+
   if (GS.isConfigured()) {
-    GS.ping();
+    GS.ping().then(ok => {
+      if (ok) {
+        GS.pullAll(true);
+        GS.startAutoPull(DB.googleSheets.interval);
+      }
+    });
   }
 }
 init();
