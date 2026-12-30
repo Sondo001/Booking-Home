@@ -1,0 +1,1714 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quản lý đặt lịch phòng & cho thuê nhà nguyên căn</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f0f2f5; color: #1a1a2e; font-size: 14px; }
+  .app { display: flex; min-height: 100vh; }
+
+  .sidebar { width: 230px; background: #1a1a2e; color: #fff; display: flex; flex-direction: column; position: fixed; height: 100vh; z-index: 100; }
+  .sidebar .brand { padding: 20px 18px; font-size: 17px; font-weight: 700; border-bottom: 1px solid rgba(255,255,255,.1); line-height: 1.4; }
+  .sidebar .brand span { color: #e94560; }
+  .sidebar nav { flex: 1; overflow-y: auto; padding: 10px 0; }
+  .sidebar nav a { display: flex; align-items: center; gap: 10px; padding: 11px 18px; color: #b8b8d0; text-decoration: none; cursor: pointer; font-size: 13.5px; transition: .15s; border-left: 3px solid transparent; }
+  .sidebar nav a:hover { background: rgba(255,255,255,.06); color: #fff; }
+  .sidebar nav a.active { background: rgba(233,69,96,.15); color: #fff; border-left-color: #e94560; font-weight: 600; }
+  .sidebar nav a .ico { font-size: 16px; width: 20px; text-align: center; }
+
+  .main { margin-left: 230px; flex: 1; padding: 22px 26px; min-width: 0; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+  .topbar h1 { font-size: 21px; color: #1a1a2e; }
+  .topbar .sub { font-size: 12.5px; color: #888; margin-top: 3px; }
+
+  .btn { border: none; border-radius: 8px; padding: 9px 16px; font-size: 13px; font-weight: 600; cursor: pointer; transition: .15s; display: inline-flex; align-items: center; gap: 6px; font-family: inherit; }
+  .btn:disabled { opacity: .6; cursor: not-allowed; }
+  .btn-primary { background: #e94560; color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #d63a54; }
+  .btn-secondary { background: #e8eaf0; color: #1a1a2e; }
+  .btn-secondary:hover:not(:disabled) { background: #dde0e8; }
+  .btn-success { background: #16a34a; color: #fff; }
+  .btn-success:hover:not(:disabled) { background: #15803d; }
+  .btn-danger { background: #dc2626; color: #fff; }
+  .btn-danger:hover:not(:disabled) { background: #b91c1c; }
+  .btn-excel { background: #107c41; color: #fff; }
+  .btn-excel:hover:not(:disabled) { background: #0c5f32; }
+  .btn-sheets { background: #0f9d58; color: #fff; }
+  .btn-sheets:hover:not(:disabled) { background: #0b7c44; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .card { background: #fff; border-radius: 12px; padding: 16px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.06); border: 1px solid #eef0f4; }
+  .card .label { font-size: 11.5px; color: #888; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 6px; }
+  .card .value { font-size: 22px; font-weight: 700; color: #1a1a2e; }
+  .card .value.green { color: #16a34a; }
+  .card .value.red { color: #dc2626; }
+  .card .value.blue { color: #2563eb; }
+  .card .value.orange { color: #ea580c; }
+  .card .hint { font-size: 11px; color: #aaa; margin-top: 4px; }
+
+  .panel { background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); border: 1px solid #eef0f4; padding: 18px 20px; margin-bottom: 18px; }
+  .panel h3 { font-size: 15px; margin-bottom: 14px; color: #1a1a2e; }
+
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px 16px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: #555; font-weight: 600; }
+  .field input, .field select, .field textarea { padding: 8px 10px; border: 1px solid #d8dbe4; border-radius: 7px; font-size: 13px; font-family: inherit; outline: none; background: #fff; }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: #e94560; box-shadow: 0 0 0 3px rgba(233,69,96,.12); }
+  .field textarea { resize: vertical; min-height: 60px; }
+  .field.full { grid-column: 1 / -1; }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { text-align: left; padding: 10px 12px; background: #f7f8fa; color: #555; font-size: 11.5px; text-transform: uppercase; letter-spacing: .3px; border-bottom: 2px solid #eef0f4; white-space: nowrap; }
+  tbody td { padding: 10px 12px; border-bottom: 1px solid #f0f2f5; vertical-align: middle; }
+  tbody tr:hover { background: #fafbfc; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .badge-green { background: #dcfce7; color: #166534; }
+  .badge-red { background: #fee2e2; color: #991b1b; }
+  .badge-yellow { background: #fef9c3; color: #854d0e; }
+  .badge-blue { background: #dbeafe; color: #1e40af; }
+  .badge-gray { background: #f0f0f0; color: #555; }
+  .badge-orange { background: #ffedd5; color: #9a3412; }
+  .badge-purple { background: #ede9fe; color: #5b21b6; }
+
+  .modal-overlay { position: fixed; inset: 0; background: rgba(15,15,30,.55); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+  .modal-overlay.show { display: flex; }
+  .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 760px; max-height: 92vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+  .modal-head { padding: 18px 22px; border-bottom: 1px solid #eef0f4; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: #fff; z-index: 2; }
+  .modal-head h2 { font-size: 17px; }
+  .modal-close { background: #f0f2f5; border: none; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 16px; color: #555; }
+  .modal-close:hover { background: #e2e5ec; }
+  .modal-body { padding: 20px 22px; }
+  .modal-foot { padding: 16px 22px; border-top: 1px solid #eef0f4; display: flex; justify-content: flex-end; gap: 10px; position: sticky; bottom: 0; background: #fff; }
+
+  .sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }
+  .sec-head h3 { margin: 0; }
+
+  .filter-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
+  .filter-bar input, .filter-bar select { padding: 8px 12px; border: 1px solid #d8dbe4; border-radius: 8px; font-size: 13px; font-family: inherit; outline: none; background: #fff; }
+  .filter-bar input:focus, .filter-bar select:focus { border-color: #e94560; }
+
+  .gantt { display: flex; border: 1px solid #eef0f4; border-radius: 10px; overflow-x: auto; background: #fff; }
+  .gantt-rooms { flex: 0 0 150px; border-right: 1px solid #eef0f4; position: sticky; left: 0; background: #fff; z-index: 3; }
+  .gantt-days { flex: 1; min-width: 600px; }
+  .gantt-row { height: 44px; border-bottom: 1px solid #f0f2f5; display: flex; align-items: center; }
+  .gantt-row:last-child { border-bottom: none; }
+  .gantt-rooms .gantt-row { padding: 0 12px; font-size: 12.5px; font-weight: 600; color: #333; }
+  .gantt-header { height: 38px; border-bottom: 2px solid #eef0f4; display: flex; align-items: center; background: #f7f8fa; }
+  .gantt-day { flex: 1; text-align: center; font-size: 11px; color: #666; border-right: 1px solid #f0f2f5; padding: 4px 0; min-width: 34px; }
+  .gantt-day.weekend { background: #fff5f5; color: #e94560; }
+  .gantt-track { position: relative; flex: 1; height: 44px; }
+  .gantt-bar { position: absolute; top: 7px; height: 30px; background: linear-gradient(90deg, #3b82f6, #2563eb); color: #fff; font-size: 11px; border-radius: 6px; padding: 0 8px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; cursor: pointer; box-shadow: 0 1px 3px rgba(37,99,235,.3); transition: .15s; }
+  .gantt-bar:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .gantt-bar.checkedin { background: linear-gradient(90deg, #16a34a, #15803d); }
+  .gantt-bar.pending { background: linear-gradient(90deg, #f59e0b, #d97706); }
+
+  .alert { padding: 11px 14px; border-radius: 9px; font-size: 13px; margin-bottom: 14px; display: flex; align-items: flex-start; gap: 8px; line-height: 1.5; }
+  .alert-warn { background: #fef9c3; color: #854d0e; border: 1px solid #fde047; }
+  .alert-info { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+  .alert-danger { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+  .alert-success { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+
+  .empty { text-align: center; padding: 40px 20px; color: #aaa; font-size: 13.5px; }
+  .empty .big { font-size: 36px; margin-bottom: 10px; }
+
+  .text-right { text-align: right; }
+  .text-center { text-align: center; }
+  .mt-10 { margin-top: 10px; }
+  .muted { color: #999; font-size: 12px; }
+  .row-actions { display: flex; gap: 4px; }
+  .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .money.pos { color: #16a34a; font-weight: 600; }
+  .money.neg { color: #dc2626; font-weight: 600; }
+  .divider { height: 1px; background: #eef0f4; margin: 14px 0; }
+
+  /* Trạng thái đồng bộ */
+  .sync-indicator {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 20px; font-size: 11.5px; font-weight: 600;
+  }
+  .sync-indicator.online { background: #dcfce7; color: #166534; }
+  .sync-indicator.offline { background: #f0f0f0; color: #888; }
+  .sync-indicator.syncing { background: #fef9c3; color: #854d0e; }
+  .sync-indicator .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  @media (max-width: 900px) {
+    .sidebar { width: 62px; }
+    .sidebar .brand { font-size: 0; padding: 18px 10px; text-align: center; }
+    .sidebar .brand::before { content: '🏠'; font-size: 22px; }
+    .sidebar nav a span:not(.ico) { display: none; }
+    .sidebar nav a { justify-content: center; padding: 12px 0; }
+    .main { margin-left: 62px; padding: 16px; }
+  }
+  @media (max-width: 600px) {
+    .cards { grid-template-columns: repeat(2, 1fr); }
+    .form-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">🏠 <span>Nhà</span>Việt<br>Quản Lý Thuê</div>
+    <nav>
+      <a class="active" data-view="dashboard"><span class="ico">📊</span><span>Dashboard</span></a>
+      <a data-view="bookings"><span class="ico">📋</span><span>Đặt lịch</span></a>
+      <a data-view="calendar"><span class="ico">📅</span><span>Lịch Gantt</span></a>
+      <a data-view="rooms"><span class="ico">🚪</span><span>Phòng / Nhà</span></a>
+      <a data-view="checkin"><span class="ico">✅</span><span>Check-in/out</span></a>
+      <a data-view="services"><span class="ico">🛎️</span><span>Dịch vụ</span></a>
+      <a data-view="finance"><span class="ico">💰</span><span>Thu chi</span></a>
+      <a data-view="reports"><span class="ico">📈</span><span>Báo cáo</span></a>
+      <a data-view="settings"><span class="ico">⚙️</span><span>Cài đặt</span></a>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h1 id="page-title">Dashboard</h1>
+        <div class="sub" id="page-sub">Tổng quan hoạt động kinh doanh</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span id="sync-status" class="sync-indicator offline"><span class="dot"></span> Chưa kết nối Sheets</span>
+        <div id="topbar-actions"></div>
+      </div>
+    </div>
+    <div id="content"></div>
+  </main>
+</div>
+
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="modal-title">Tiêu đề</h2>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-foot" id="modal-foot"></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   DATA LAYER
+   ============================================================ */
+const DB_KEY = 'nhaviet_rental_db_v1';
+
+function defaultDB() {
+  const today = new Date().toISOString().slice(0,10);
+  return {
+    rooms: [
+      { id:'R1', name:'Phòng 101', type:'Phòng đơn', capacity:2, floor:'Tầng 1', status:'Sẵn sàng', hygiene:'Sạch', houseType:false, basePrice:350000, weekendPrice:450000, includedHours:2, extraHourPrice:50000, note:'' },
+      { id:'R2', name:'Phòng 102', type:'Phòng đôi', capacity:4, floor:'Tầng 1', status:'Sẵn sàng', hygiene:'Sạch', houseType:false, basePrice:500000, weekendPrice:650000, includedHours:2, extraHourPrice:70000, note:'' },
+      { id:'R3', name:'Phòng 201', type:'Phòng đôi', capacity:4, floor:'Tầng 2', status:'Cần dọn', hygiene:'Bẩn', houseType:false, basePrice:550000, weekendPrice:700000, includedHours:2, extraHourPrice:70000, note:'' },
+      { id:'R4', name:'Nhà nguyên căn A', type:'Nhà nguyên căn', capacity:8, floor:'Nguyên căn', status:'Sẵn sàng', hygiene:'Sạch', houseType:true, basePrice:1800000, weekendPrice:2200000, includedHours:0, extraHourPrice:150000, note:'3 phòng ngủ, sân vườn' },
+      { id:'R5', name:'Nhà nguyên căn B', type:'Nhà nguyên căn', capacity:10, floor:'Nguyên căn', status:'Đang có khách', hygiene:'Sạch', houseType:true, basePrice:2500000, weekendPrice:3000000, includedHours:0, extraHourPrice:200000, note:'4 phòng ngủ, hồ bơi' },
+    ],
+    bookings: [
+      { id:'B1', roomId:'R2', customerName:'Nguyễn Văn An', phone:'0901234567', guests:3,
+        checkIn: today+'T14:00', checkOut: today+'T12:00', status:'Đã xác nhận', source:'Trực tiếp',
+        pricePerUnit:500000, unit:'Đêm', weekendPrice:650000, totalPrice:1000000, paid:500000,
+        services:[], note:'Khách quen', createdAt: today },
+      { id:'B2', roomId:'R5', customerName:'Trần Thị Bình', phone:'0912345678', guests:8,
+        checkIn: today+'T15:00', checkOut: today+'T11:00', status:'Đang ở', source:'Booking.com',
+        pricePerUnit:2500000, unit:'Đêm', weekendPrice:3000000, totalPrice:2500000, paid:2500000,
+        services:[], note:'Đoàn gia đình', createdAt: today },
+      { id:'B3', roomId:'R1', customerName:'Lê Văn Cường', phone:'0923456789', guests:1,
+        checkIn: today+'T18:00', checkOut: today+'T22:00', status:'Chờ nhận phòng', source:'Trực tiếp',
+        pricePerUnit:350000, unit:'Giờ', weekendPrice:450000, totalPrice:350000, paid:0,
+        services:[], note:'Thuê theo giờ', createdAt: today },
+    ],
+    services: [
+      { id:'S1', name:'Nước uống', price:15000, unit:'chai' },
+      { id:'S2', name:'Ăn sáng', price:45000, unit:'suất' },
+      { id:'S3', name:'Giặt ủi', price:30000, unit:'kg' },
+      { id:'S4', name:'BBQ', price:200000, unit:'buổi' },
+      { id:'S5', name:'Giường phụ', price:120000, unit:'cái' },
+      { id:'S6', name:'Thuê xe máy', price:150000, unit:'ngày' },
+    ],
+    transactions: [
+      { id:'T1', bookingId:'B1', type:'Thu', category:'Tiền cọc', amount:500000, date: today, note:'Cọc phòng 102' },
+      { id:'T2', bookingId:'B2', type:'Thu', category:'Thanh toán', amount:2500000, date: today, note:'Thanh toán đủ' },
+    ],
+    settings: {
+      propertyName: 'NhàViệt Rental',
+      currency: 'VND',
+      otaFeePercent: 15,
+      checkInTime: '14:00',
+      checkOutTime: '12:00'
+    },
+    googleSheets: {
+      webAppUrl: '',
+      secret: '',
+      autoSync: false,
+      lastSync: null
+    },
+    _seq: { room: 6, booking: 4, service: 7, txn: 3 }
+  };
+}
+
+let DB = loadDB();
+
+function loadDB() {
+  try {
+    const raw = localStorage.getItem(DB_KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      // Đảm bảo có các trường mới
+      if (!d.googleSheets) d.googleSheets = { webAppUrl:'', secret:'', autoSync:false, lastSync:null };
+      if (!d._seq) d._seq = { room:10, booking:10, service:10, txn:10 };
+      return d;
+    }
+  } catch (e) {}
+  return defaultDB();
+}
+function saveDB() {
+  DB.bookings.forEach(b => recalcBooking(b));
+  localStorage.setItem(DB_KEY, JSON.stringify(DB));
+}
+function uid(prefix, key) {
+  DB._seq[key] = (DB._seq[key] || 1) + 1;
+  return prefix + DB._seq[key];
+}
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+const fmt = n => (n || 0).toLocaleString('vi-VN') + ' ₫';
+const fmtShort = n => {
+  n = n || 0;
+  if (Math.abs(n) >= 1e9) return (n/1e9).toFixed(1) + ' tỷ';
+  if (Math.abs(n) >= 1e6) return (n/1e6).toFixed(1) + ' tr';
+  if (Math.abs(n) >= 1e3) return (n/1e3).toFixed(0) + 'k';
+  return n.toLocaleString('vi-VN');
+};
+const toDateStr = d => d ? d.toISOString().slice(0,10) : '';
+const toDateTimeStr = d => d ? d.toISOString().slice(0,16) : '';
+const parseDT = s => s ? new Date(s) : null;
+const daysBetween = (a, b) => Math.max(1, Math.round((parseDT(b) - parseDT(a)) / 86400000));
+const hoursBetween = (a, b) => Math.max(0, (parseDT(b) - parseDT(a)) / 3600000);
+const isWeekend = d => d.getDay() === 0 || d.getDay() === 6;
+
+function recalcBooking(b) {
+  const svcTotal = (b.services || []).reduce((s, x) => s + (x.amount || 0), 0);
+  let roomTotal = 0;
+  const cin = parseDT(b.checkIn), cout = parseDT(b.checkOut);
+  if (cin && cout && cout > cin) {
+    if (b.unit === 'Giờ') {
+      const h = hoursBetween(b.checkIn, b.checkOut);
+      roomTotal = Math.ceil(h) * (b.pricePerUnit || 0);
+      const nights = Math.ceil(daysBetween(b.checkIn, b.checkOut));
+      if (nights > 1) roomTotal = nights * (b.pricePerUnit || 0);
+    } else if (b.unit === 'Đêm') {
+      const nights = daysBetween(b.checkIn, b.checkOut);
+      roomTotal = nights * (b.pricePerUnit || 0);
+      for (let i = 0; i < nights; i++) {
+        const d = new Date(cin.getTime() + i*86400000);
+        if (isWeekend(d) && b.weekendPrice) roomTotal = roomTotal - (b.pricePerUnit||0) + b.weekendPrice;
+      }
+    } else if (b.unit === 'Ngày') {
+      roomTotal = daysBetween(b.checkIn, b.checkOut) * (b.pricePerUnit || 0);
+    } else if (b.unit === 'Tuần') {
+      roomTotal = Math.ceil(daysBetween(b.checkIn, b.checkOut) / 7) * (b.pricePerUnit || 0);
+    } else if (b.unit === 'Tháng') {
+      roomTotal = Math.max(1, Math.round(daysBetween(b.checkIn, b.checkOut) / 30)) * (b.pricePerUnit || 0);
+    } else {
+      roomTotal = b.totalPrice || 0;
+    }
+  }
+  b.totalPrice = roomTotal + svcTotal;
+  return b;
+}
+
+function getRoom(id) { return DB.rooms.find(r => r.id === id); }
+
+function bookingStatusBadge(st) {
+  const map = { 'Chờ xác nhận':'badge-yellow', 'Đã xác nhận':'badge-blue', 'Đã cọc':'badge-blue', 'Đang ở':'badge-green', 'Đã trả phòng':'badge-gray', 'Hủy':'badge-red', 'No-show':'badge-red', 'Chờ nhận phòng':'badge-orange' };
+  return `<span class="badge ${map[st] || 'badge-gray'}">${st}</span>`;
+}
+function roomStatusBadge(st) {
+  const map = { 'Sẵn sàng':'badge-green', 'Cần dọn':'badge-yellow', 'Đang dọn':'badge-blue', 'Bảo trì':'badge-orange', 'Ngưng kinh doanh':'badge-gray', 'Đang có khách':'badge-red' };
+  return `<span class="badge ${map[st] || 'badge-gray'}">${st}</span>`;
+}
+
+function findConflicts(roomId, checkIn, checkOut, excludeId) {
+  const cin = parseDT(checkIn), cout = parseDT(checkOut);
+  if (!cin || !cout || cout <= cin) return [];
+  return DB.bookings.filter(b => {
+    if (b.id === excludeId) return false;
+    if (b.roomId !== roomId) return false;
+    if (b.status === 'Hủy' || b.status === 'No-show') return false;
+    const bcin = parseDT(b.checkIn), bcout = parseDT(b.checkOut);
+    if (!bcin || !bcout) return false;
+    return cin < bcout && cout > bcin;
+  });
+}
+
+/* ============================================================
+   GOOGLE SHEETS SYNC
+   ============================================================ */
+const GS = {
+  isConfigured() {
+    return DB.googleSheets && DB.googleSheets.webAppUrl && DB.googleSheets.webAppUrl.includes('script.google.com');
+  },
+
+  async call(action, payload = {}) {
+    if (!this.isConfigured()) {
+      return { ok: false, error: 'Chưa cấu hình Google Sheets Web App URL' };
+    }
+    const url = new URL(DB.googleSheets.webAppUrl);
+    url.searchParams.set('action', action);
+    if (DB.googleSheets.secret) url.searchParams.set('secret', DB.googleSheets.secret);
+    try {
+      const res = await fetch(url.toString(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ ...payload, secret: DB.googleSheets.secret })
+      });
+      return await res.json();
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  },
+
+  updateStatus(status, text) {
+    const el = document.getElementById('sync-status');
+    if (!el) return;
+    el.className = 'sync-indicator ' + status;
+    el.innerHTML = `<span class="dot"></span> ${text}`;
+  },
+
+  async ping() {
+    if (!this.isConfigured()) {
+      this.updateStatus('offline', 'Chưa kết nối Sheets');
+      return false;
+    }
+    this.updateStatus('syncing', 'Đang kiểm tra...');
+    const r = await this.call('ping');
+    if (r.ok) {
+      this.updateStatus('online', 'Đã kết nối Sheets');
+      return true;
+    } else {
+      this.updateStatus('offline', 'Lỗi kết nối Sheets');
+      return false;
+    }
+  },
+
+  /* Đẩy toàn bộ dữ liệu lên Sheets */
+  async pushAll() {
+    this.updateStatus('syncing', 'Đang đồng bộ...');
+    const r = await this.call('syncAll', {
+      bookings: DB.bookings.map(b => ({ ...b, roomName: getRoom(b.roomId)?.name || '' })),
+      rooms: DB.rooms,
+      transactions: DB.transactions,
+      services: DB.services
+    });
+    if (r.ok) {
+      DB.googleSheets.lastSync = new Date().toISOString();
+      saveDB();
+      this.updateStatus('online', 'Đã đồng bộ ' + new Date().toLocaleTimeString('vi-VN'));
+      return r;
+    } else {
+      this.updateStatus('offline', 'Lỗi đồng bộ');
+      return r;
+    }
+  },
+
+  /* Kéo dữ liệu từ Sheets về */
+  async pullAll() {
+    this.updateStatus('syncing', 'Đang tải...');
+    const r = await this.call('getAll');
+    if (r.ok) {
+      if (r.rooms && r.rooms.length) DB.rooms = r.rooms;
+      if (r.bookings && r.bookings.length) DB.bookings = r.bookings;
+      if (r.transactions && r.transactions.length) DB.transactions = r.transactions;
+      if (r.services && r.services.length) DB.services = r.services;
+      DB.googleSheets.lastSync = new Date().toISOString();
+      saveDB();
+      this.updateStatus('online', 'Đã tải ' + new Date().toLocaleTimeString('vi-VN'));
+      return r;
+    } else {
+      this.updateStatus('offline', 'Lỗi tải dữ liệu');
+      return r;
+    }
+  }
+};
+
+async function syncPush() {
+  if (!GS.isConfigured()) {
+    alert('Vui lòng cấu hình Google Sheets Web App URL trong trang Cài đặt trước.');
+    return;
+  }
+  const r = await GS.pushAll();
+  if (r.ok) {
+    alert(`✅ Đã đồng bộ lên Google Sheets!\nBookings: ${r.results?.bookings?.count || 0}\nRooms: ${r.results?.rooms?.count || 0}\nTransactions: ${r.results?.transactions?.count || 0}`);
+  } else {
+    alert('❌ Lỗi: ' + (r.error || 'Không rõ'));
+  }
+}
+
+async function syncPull() {
+  if (!GS.isConfigured()) {
+    alert('Vui lòng cấu hình Google Sheets Web App URL trong trang Cài đặt trước.');
+    return;
+  }
+  if (!confirm('Tải dữ liệu từ Google Sheets sẽ ghi đè dữ liệu hiện tại. Tiếp tục?')) return;
+  const r = await GS.pullAll();
+  if (r.ok) {
+    alert('✅ Đã tải dữ liệu từ Google Sheets!');
+    navigate(currentView);
+  } else {
+    alert('❌ Lỗi: ' + (r.error || 'Không rõ'));
+  }
+}
+
+/* Tự động đồng bộ sau khi lưu (nếu bật autoSync) */
+function autoSyncIfEnabled() {
+  if (DB.googleSheets && DB.googleSheets.autoSync && GS.isConfigured()) {
+    GS.pushAll().catch(() => {});
+  }
+}
+
+/* ============================================================
+   EXCEL
+   ============================================================ */
+const EXCEL = {
+  sheetFromRows(rows, sheetName) {
+    if (!rows || !rows.length) {
+      return { ws: XLSX.utils.aoa_to_sheet([['Không có dữ liệu']]), name: sheetName };
+    }
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const cols = Object.keys(rows[0]).map(k => ({
+      wch: Math.max(k.length + 2, ...rows.map(r => String(r[k] ?? '').length + 2))
+    }));
+    ws['!cols'] = cols;
+    return { ws, name: sheetName };
+  },
+  buildWorkbook(sheets) {
+    const wb = XLSX.utils.book_new();
+    sheets.forEach(({ ws, name }) => XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31)));
+    return wb;
+  },
+  download(wb, filename) { XLSX.writeFile(wb, filename); }
+};
+
+function excelBookingsData() {
+  return DB.bookings.map(b => {
+    const r = getRoom(b.roomId);
+    const debt = (b.totalPrice || 0) - (b.paid || 0);
+    return {
+      'Mã booking': b.id, 'Tên khách': b.customerName, 'SĐT': b.phone || '',
+      'Phòng/Nhà': r?.name || '', 'Loại': r?.type || '', 'Số khách': b.guests || 1,
+      'Nhận phòng': parseDT(b.checkIn)?.toLocaleString('vi-VN') || '',
+      'Trả phòng': parseDT(b.checkOut)?.toLocaleString('vi-VN') || '',
+      'Đơn vị': b.unit || '', 'Giá/đơn vị': b.pricePerUnit || 0,
+      'Giá cuối tuần': b.weekendPrice || 0, 'Nguồn': b.source || '',
+      'Trạng thái': b.status || '', 'Tổng tiền': b.totalPrice || 0,
+      'Đã thu': b.paid || 0, 'Còn thu': debt,
+      'Dịch vụ': (b.services || []).map(s => `${s.name} x${s.qty}`).join('; '),
+      'Ghi chú': b.note || '', 'Ngày tạo': b.createdAt || ''
+    };
+  });
+}
+function excelRoomsData() {
+  return DB.rooms.map(r => ({
+    'Mã': r.id, 'Tên': r.name, 'Loại': r.type, 'Sức chứa': r.capacity,
+    'Vị trí': r.floor || '', 'Trạng thái': r.status, 'Vệ sinh': r.hygiene,
+    'Là nhà nguyên căn': r.houseType ? 'Có' : 'Không',
+    'Giá cơ bản': r.basePrice || 0, 'Giá cuối tuần': r.weekendPrice || 0,
+    'Giờ bao gồm': r.includedHours || 0, 'Giá giờ vượt': r.extraHourPrice || 0,
+    'Ghi chú': r.note || ''
+  }));
+}
+function excelServicesData() {
+  return DB.services.map(s => ({ 'Mã': s.id, 'Tên dịch vụ': s.name, 'Đơn giá': s.price, 'Đơn vị': s.unit }));
+}
+function excelTransactionsData() {
+  return DB.transactions.map(t => {
+    const bk = DB.bookings.find(b => b.id === t.bookingId);
+    return {
+      'Mã GD': t.id, 'Ngày': t.date || '', 'Loại': t.type,
+      'Danh mục': t.category || '', 'Số tiền': t.amount,
+      'Booking': bk ? `${bk.customerName} (${getRoom(bk.roomId)?.name || ''})` : '',
+      'Ghi chú': t.note || ''
+    };
+  });
+}
+function excelReceivablesData() {
+  return DB.bookings
+    .filter(b => !['Hủy', 'No-show', 'Đã trả phòng'].includes(b.status))
+    .map(b => {
+      const debt = (b.totalPrice || 0) - (b.paid || 0);
+      return {
+        'Khách': b.customerName, 'SĐT': b.phone || '', 'Phòng': getRoom(b.roomId)?.name || '',
+        'Trạng thái': b.status, 'Tổng tiền': b.totalPrice || 0,
+        'Đã thu': b.paid || 0, 'Còn thu': debt
+      };
+    })
+    .filter(r => r['Còn thu'] > 0)
+    .sort((a, b) => b['Còn thu'] - a['Còn thu']);
+}
+function excelReportSummaryData() {
+  const now = new Date();
+  const month = now.getMonth(), year = now.getFullYear();
+  const bookings = DB.bookings.filter(b => {
+    const d = parseDT(b.checkIn);
+    return d && d.getMonth() === month && d.getFullYear() === year && !['Hủy', 'No-show'].includes(b.status);
+  });
+  const revenue = bookings.reduce((s, b) => s + (b.totalPrice || 0), 0);
+  const collected = bookings.reduce((s, b) => s + (b.paid || 0), 0);
+  const nights = bookings.reduce((s, b) => s + daysBetween(b.checkIn, b.checkOut), 0);
+  const totalRooms = DB.rooms.length || 1;
+  const cancel = DB.bookings.filter(b => ['Hủy', 'No-show'].includes(b.status)).length;
+  const cancelRate = DB.bookings.length ? Math.round(cancel / DB.bookings.length * 100) : 0;
+  return [
+    { 'Chỉ số': 'Kỳ báo cáo', 'Giá trị': `Tháng ${month + 1}/${year}` },
+    { 'Chỉ số': 'Tổng giá trị booking', 'Giá trị': revenue },
+    { 'Chỉ số': 'Thực thu', 'Giá trị': collected },
+    { 'Chỉ số': 'Còn phải thu', 'Giá trị': revenue - collected },
+    { 'Chỉ số': 'Số lượt đặt', 'Giá trị': bookings.length },
+    { 'Chỉ số': 'Tổng đêm', 'Giá trị': nights },
+    { 'Chỉ số': 'ADR', 'Giá trị': nights ? Math.round(revenue / nights) : 0 },
+    { 'Chỉ số': 'RevPAR', 'Giá trị': Math.round(revenue / totalRooms) },
+    { 'Chỉ số': 'Tỷ lệ hủy/No-show (%)', 'Giá trị': cancelRate },
+    { 'Chỉ số': 'Thời gian lưu trú TB (đêm)', 'Giá trị': bookings.length ? (nights / bookings.length).toFixed(1) : 0 }
+  ];
+}
+function excelRevenueByRoomData() {
+  const byRoom = {};
+  DB.bookings.filter(b => !['Hủy', 'No-show'].includes(b.status)).forEach(b => {
+    const name = getRoom(b.roomId)?.name || 'Khác';
+    byRoom[name] = (byRoom[name] || 0) + (b.totalPrice || 0);
+  });
+  return Object.entries(byRoom).sort((a, b) => b[1] - a[1]).map(([name, val]) => ({ 'Phòng/Nhà': name, 'Doanh thu': val }));
+}
+function excelRevenueBySourceData() {
+  const bySrc = {};
+  DB.bookings.filter(b => !['Hủy', 'No-show'].includes(b.status)).forEach(b => {
+    const s = b.source || 'Khác';
+    bySrc[s] = (bySrc[s] || 0) + (b.totalPrice || 0);
+  });
+  return Object.entries(bySrc).sort((a, b) => b[1] - a[1]).map(([name, val]) => ({ 'Nguồn booking': name, 'Doanh thu': val }));
+}
+function excelCustomerScheduleData(customerName) {
+  let list = DB.bookings.filter(b => !['Hủy','No-show'].includes(b.status));
+  if (customerName) list = list.filter(b => b.customerName === customerName);
+  list.sort((a, b) => a.customerName.localeCompare(b.customerName) || new Date(a.checkIn) - new Date(b.checkIn));
+  return list.map(b => {
+    const r = getRoom(b.roomId);
+    return {
+      'Khách': b.customerName, 'SĐT': b.phone || '', 'Phòng/Nhà': r?.name || '',
+      'Loại': r?.type || '',
+      'Nhận phòng': parseDT(b.checkIn)?.toLocaleString('vi-VN') || '',
+      'Trả phòng': parseDT(b.checkOut)?.toLocaleString('vi-VN') || '',
+      'Số đêm/giờ': b.unit === 'Giờ'
+        ? Math.ceil(hoursBetween(b.checkIn, b.checkOut)) + ' giờ'
+        : daysBetween(b.checkIn, b.checkOut) + ' đêm',
+      'Số khách': b.guests || 1, 'Trạng thái': b.status, 'Nguồn': b.source || '',
+      'Tổng tiền': b.totalPrice || 0, 'Đã thu': b.paid || 0,
+      'Còn thu': (b.totalPrice || 0) - (b.paid || 0), 'Ghi chú': b.note || ''
+    };
+  });
+}
+function excelRoomScheduleGrid(daysAhead = 30) {
+  const start = new Date(); start.setHours(0,0,0,0);
+  const days = [];
+  for (let i = 0; i < daysAhead; i++) days.push(new Date(start.getTime() + i*86400000));
+  const header = ['Phòng / Nhà', ...days.map(d => `${d.getDate()}/${d.getMonth()+1}`)];
+  const rows = [header];
+  DB.rooms.forEach(r => {
+    const row = [r.name];
+    days.forEach(d => {
+      const dayStart = new Date(d); dayStart.setHours(0,0,0,0);
+      const dayEnd = new Date(d); dayEnd.setHours(23,59,59,999);
+      const has = DB.bookings.some(b => {
+        if (b.roomId !== r.id) return false;
+        if (['Hủy','No-show'].includes(b.status)) return false;
+        const cin = parseDT(b.checkIn), cout = parseDT(b.checkOut);
+        return cin && cout && cin <= dayEnd && cout >= dayStart;
+      });
+      row.push(has ? 'X' : '');
+    });
+    rows.push(row);
+  });
+  return XLSX.utils.aoa_to_sheet(rows);
+}
+function excelRoomScheduleData() {
+  const list = DB.bookings.filter(b => !['Hủy','No-show'].includes(b.status));
+  list.sort((a, b) => (getRoom(a.roomId)?.name || '').localeCompare(getRoom(b.roomId)?.name || '') || new Date(a.checkIn) - new Date(b.checkIn));
+  return list.map(b => {
+    const r = getRoom(b.roomId);
+    return {
+      'Phòng/Nhà': r?.name || '', 'Loại': r?.type || '', 'Khách': b.customerName,
+      'SĐT': b.phone || '',
+      'Nhận phòng': parseDT(b.checkIn)?.toLocaleString('vi-VN') || '',
+      'Trả phòng': parseDT(b.checkOut)?.toLocaleString('vi-VN') || '',
+      'Số khách': b.guests || 1, 'Trạng thái': b.status,
+      'Tổng tiền': b.totalPrice || 0, 'Đã thu': b.paid || 0,
+      'Còn thu': (b.totalPrice || 0) - (b.paid || 0)
+    };
+  });
+}
+
+/* ---------- Hàm xuất ---------- */
+function exportAllExcel() {
+  const wb = EXCEL.buildWorkbook([
+    EXCEL.sheetFromRows(excelReportSummaryData(), 'Tổng hợp'),
+    EXCEL.sheetFromRows(excelBookingsData(), 'Bookings'),
+    EXCEL.sheetFromRows(excelReceivablesData(), 'Công nợ'),
+    EXCEL.sheetFromRows(excelRoomsData(), 'Phòng - Nhà'),
+    EXCEL.sheetFromRows(excelServicesData(), 'Dịch vụ'),
+    EXCEL.sheetFromRows(excelTransactionsData(), 'Thu chi'),
+    EXCEL.sheetFromRows(excelRevenueByRoomData(), 'DT theo phòng'),
+    EXCEL.sheetFromRows(excelRevenueBySourceData(), 'DT theo nguồn'),
+    EXCEL.sheetFromRows(excelCustomerScheduleData(), 'Lịch theo khách'),
+    EXCEL.sheetFromRows(excelRoomScheduleData(), 'Lịch theo phòng'),
+    { ws: excelRoomScheduleGrid(30), name: 'Lịch 30 ngày' }
+  ]);
+  EXCEL.download(wb, `bao-cao-tong-hop-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+function exportBookingsExcel() {
+  const list = DB.bookings
+    .filter(b => !bookingFilter.status || b.status === bookingFilter.status)
+    .filter(b => !bookingFilter.search || b.customerName.toLowerCase().includes(bookingFilter.search.toLowerCase()) || (b.phone||'').includes(bookingFilter.search))
+    .sort((a,b) => new Date(b.checkIn) - new Date(a.checkIn));
+  const rows = list.map(b => {
+    const r = getRoom(b.roomId);
+    const debt = (b.totalPrice || 0) - (b.paid || 0);
+    return {
+      'Mã booking': b.id, 'Tên khách': b.customerName, 'SĐT': b.phone || '',
+      'Phòng/Nhà': r?.name || '', 'Nhận': parseDT(b.checkIn)?.toLocaleString('vi-VN') || '',
+      'Trả': parseDT(b.checkOut)?.toLocaleString('vi-VN') || '', 'Số khách': b.guests || 1,
+      'Nguồn': b.source || '', 'Trạng thái': b.status || '',
+      'Tổng tiền': b.totalPrice || 0, 'Đã thu': b.paid || 0, 'Còn thu': debt,
+      'Ghi chú': b.note || ''
+    };
+  });
+  EXCEL.download(EXCEL.buildWorkbook([EXCEL.sheetFromRows(rows, 'Bookings')]), `bookings-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+function exportReceivablesExcel() {
+  EXCEL.download(EXCEL.buildWorkbook([EXCEL.sheetFromRows(excelReceivablesData(), 'Công nợ')]), `cong-no-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+function exportTransactionsExcel() {
+  EXCEL.download(EXCEL.buildWorkbook([EXCEL.sheetFromRows(excelTransactionsData(), 'Thu chi')]), `thu-chi-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+function exportRoomsExcel() {
+  EXCEL.download(EXCEL.buildWorkbook([EXCEL.sheetFromRows(excelRoomsData(), 'Phòng - Nhà')]), `phong-nha-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+function exportReportExcel() {
+  const wb = EXCEL.buildWorkbook([
+    EXCEL.sheetFromRows(excelReportSummaryData(), 'Tổng hợp'),
+    EXCEL.sheetFromRows(excelBookingsData(), 'Bookings tháng'),
+    EXCEL.sheetFromRows(excelRevenueByRoomData(), 'DT theo phòng'),
+    EXCEL.sheetFromRows(excelRevenueBySourceData(), 'DT theo nguồn')
+  ]);
+  EXCEL.download(wb, `bao-cao-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+function exportCustomerScheduleExcel(customerName) {
+  const rows = excelCustomerScheduleData(customerName);
+  const safeName = (customerName || 'tat-ca-khach').replace(/[^\w\sÀ-ỹ-]/g, '').replace(/\s+/g, '-');
+  EXCEL.download(
+    EXCEL.buildWorkbook([EXCEL.sheetFromRows(rows, `Lịch ${customerName || 'khách'}`)]),
+    `lich-dat-phong-${safeName}-${new Date().toISOString().slice(0,10)}.xlsx`
+  );
+}
+function exportRoomScheduleExcel() {
+  const sheets = [EXCEL.sheetFromRows(excelRoomScheduleData(), 'Tất cả phòng')];
+  sheets.push({ ws: excelRoomScheduleGrid(30), name: 'Lịch 30 ngày' });
+  DB.rooms.forEach(r => {
+    const rows = DB.bookings
+      .filter(b => b.roomId === r.id && !['Hủy','No-show'].includes(b.status))
+      .sort((a,b) => new Date(a.checkIn) - new Date(b.checkIn))
+      .map(b => ({
+        'Khách': b.customerName, 'SĐT': b.phone || '',
+        'Nhận': parseDT(b.checkIn)?.toLocaleString('vi-VN') || '',
+        'Trả': parseDT(b.checkOut)?.toLocaleString('vi-VN') || '',
+        'Số khách': b.guests || 1, 'Trạng thái': b.status,
+        'Tổng tiền': b.totalPrice || 0, 'Đã thu': b.paid || 0,
+        'Còn thu': (b.totalPrice || 0) - (b.paid || 0)
+      }));
+    if (rows.length) sheets.push(EXCEL.sheetFromRows(rows, r.name));
+  });
+  EXCEL.download(EXCEL.buildWorkbook(sheets), `lich-theo-phong-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+function exportAllCustomerScheduleExcel() {
+  EXCEL.download(
+    EXCEL.buildWorkbook([EXCEL.sheetFromRows(excelCustomerScheduleData(), 'Lịch theo khách')]),
+    `lich-dat-phong-tat-ca-khach-${new Date().toISOString().slice(0,10)}.xlsx`
+  );
+}
+
+/* ============================================================
+   NAVIGATION
+   ============================================================ */
+let currentView = 'dashboard';
+const VIEWS = {
+  dashboard: { title:'Dashboard', sub:'Tổng quan hoạt động kinh doanh', render: renderDashboard },
+  bookings: { title:'Đặt lịch', sub:'Quản lý booking, khách hàng, phòng, dịch vụ', render: renderBookings },
+  calendar: { title:'Lịch Gantt', sub:'Theo dõi booking dài ngày, xuyên tháng', render: renderCalendar },
+  rooms: { title:'Phòng / Nhà', sub:'Danh sách phòng, nhà nguyên căn và tình trạng', render: renderRooms },
+  checkin: { title:'Check-in / Check-out', sub:'Theo dõi khách sắp đến, đang ở, sắp trả', render: renderCheckin },
+  services: { title:'Dịch vụ', sub:'Danh mục dịch vụ phát sinh', render: renderServices },
+  finance: { title:'Thu chi', sub:'Quản lý dòng tiền, công nợ, phí OTA', render: renderFinance },
+  reports: { title:'Báo cáo', sub:'Thống kê, biểu đồ, hiệu quả kinh doanh', render: renderReports },
+  settings: { title:'Cài đặt', sub:'Thông tin cơ sở, đồng bộ Google Sheets, dữ liệu', render: renderSettings },
+};
+
+function navigate(view) {
+  currentView = view;
+  document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.toggle('active', a.dataset.view === view));
+  const v = VIEWS[view];
+  document.getElementById('page-title').textContent = v.title;
+  document.getElementById('page-sub').textContent = v.sub;
+  document.getElementById('topbar-actions').innerHTML = '';
+  document.getElementById('content').innerHTML = '';
+  v.render();
+}
+document.querySelectorAll('.sidebar nav a').forEach(a => a.addEventListener('click', () => navigate(a.dataset.view)));
+
+/* ============================================================
+   MODAL
+   ============================================================ */
+function openModal(title, bodyHTML, footHTML) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = bodyHTML;
+  document.getElementById('modal-foot').innerHTML = footHTML || '';
+  document.getElementById('modal-overlay').classList.add('show');
+}
+function closeModal() { document.getElementById('modal-overlay').classList.remove('show'); }
+document.getElementById('modal-overlay').addEventListener('click', e => { if (e.target.id === 'modal-overlay') closeModal(); });
+
+/* ============================================================
+   DASHBOARD
+   ============================================================ */
+function renderDashboard() {
+  document.getElementById('topbar-actions').innerHTML = `
+    <button class="btn btn-sheets" onclick="syncPush()">☁️ Đồng bộ Sheets</button>
+    <button class="btn btn-excel" onclick="exportAllExcel()">📊 Xuất Excel tổng hợp</button>
+  `;
+
+  const today = new Date().toISOString().slice(0,10);
+  const bookings = DB.bookings;
+  const active = bookings.filter(b => !['Hủy','No-show'].includes(b.status));
+  const totalValue = active.reduce((s,b) => s + (b.totalPrice||0), 0);
+  const totalPaid = active.reduce((s,b) => s + (b.paid||0), 0);
+  const receivable = totalValue - totalPaid;
+  const income = DB.transactions.filter(t => t.type === 'Thu').reduce((s,t) => s + t.amount, 0);
+  const expense = DB.transactions.filter(t => t.type === 'Chi').reduce((s,t) => s + t.amount, 0);
+  const net = income - expense;
+  const totalRooms = DB.rooms.filter(r => r.status !== 'Ngưng kinh doanh').length;
+  const occupied = DB.rooms.filter(r => r.status === 'Đang có khách').length;
+  const occRate = totalRooms ? Math.round(occupied / totalRooms * 100) : 0;
+  const arrivals = active.filter(b => b.status === 'Chờ nhận phòng' || b.status === 'Đã xác nhận');
+  const inhouse = active.filter(b => b.status === 'Đang ở');
+  const departures = active.filter(b => b.status === 'Đang ở' && toDateStr(parseDT(b.checkOut)) === today);
+  const totalNights = active.reduce((s,b) => s + daysBetween(b.checkIn, b.checkOut), 0);
+  const adr = totalNights ? Math.round(totalValue / totalNights) : 0;
+  const revpar = totalRooms ? Math.round(totalValue / totalRooms) : 0;
+
+  document.getElementById('content').innerHTML = `
+    <div class="cards">
+      <div class="card"><div class="label">Tổng giá trị booking</div><div class="value blue">${fmtShort(totalValue)}</div><div class="hint">${active.length} booking active</div></div>
+      <div class="card"><div class="label">Thực thu</div><div class="value green">${fmtShort(totalPaid)}</div><div class="hint">Đã thanh toán</div></div>
+      <div class="card"><div class="label">Còn phải thu</div><div class="value red">${fmtShort(receivable)}</div><div class="hint">Công nợ khách</div></div>
+      <div class="card"><div class="label">Dòng tiền ròng</div><div class="value ${net>=0?'green':'red'}">${fmtShort(net)}</div><div class="hint">Thu - Chi</div></div>
+      <div class="card"><div class="label">Công suất phòng</div><div class="value orange">${occRate}%</div><div class="hint">${occupied}/${totalRooms} phòng đang ở</div></div>
+      <div class="card"><div class="label">ADR</div><div class="value">${fmtShort(adr)}</div><div class="hint">Giá trung bình/đêm</div></div>
+      <div class="card"><div class="label">RevPAR</div><div class="value">${fmtShort(revpar)}</div><div class="hint">Doanh thu/phòng</div></div>
+      <div class="card"><div class="label">Số lượt đặt</div><div class="value">${bookings.length}</div><div class="hint">Tổng booking</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+      <div class="panel">
+        <h3>📥 Khách sắp đến (${arrivals.length})</h3>
+        ${arrivals.length ? `<div class="table-wrap"><table><thead><tr><th>Khách</th><th>Phòng</th><th>Nhận</th><th>Trạng thái</th></tr></thead><tbody>
+          ${arrivals.map(b => `<tr><td><b>${b.customerName}</b><br><span class="muted">${b.phone||''}</span></td><td>${getRoom(b.roomId)?.name || '—'}</td><td>${parseDT(b.checkIn)?.toLocaleString('vi-VN') || '—'}</td><td>${bookingStatusBadge(b.status)}</td></tr>`).join('')}
+        </tbody></table></div>` : `<div class="empty"><div class="big">📭</div>Không có khách sắp đến</div>`}
+      </div>
+      <div class="panel">
+        <h3>🏠 Khách đang ở (${inhouse.length})</h3>
+        ${inhouse.length ? `<div class="table-wrap"><table><thead><tr><th>Khách</th><th>Phòng</th><th>Trả</th><th>Còn thu</th></tr></thead><tbody>
+          ${inhouse.map(b => { const debt = (b.totalPrice||0) - (b.paid||0); return `<tr><td><b>${b.customerName}</b><br><span class="muted">${b.guests} khách</span></td><td>${getRoom(b.roomId)?.name || '—'}</td><td>${parseDT(b.checkOut)?.toLocaleString('vi-VN') || '—'}</td><td class="money ${debt>0?'neg':'pos'}">${fmt(debt)}</td></tr>`; }).join('')}
+        </tbody></table></div>` : `<div class="empty"><div class="big">🛏️</div>Không có khách đang ở</div>`}
+      </div>
+    </div>
+    <div class="panel">
+      <h3>📤 Khách sắp trả phòng hôm nay (${departures.length})</h3>
+      ${departures.length ? `<div class="table-wrap"><table><thead><tr><th>Khách</th><th>Phòng</th><th>Giờ trả</th><th>Tổng tiền</th><th>Đã thu</th><th>Còn thu</th></tr></thead><tbody>
+        ${departures.map(b => { const debt = (b.totalPrice||0) - (b.paid||0); return `<tr><td><b>${b.customerName}</b></td><td>${getRoom(b.roomId)?.name || '—'}</td><td>${parseDT(b.checkOut)?.toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}) || '—'}</td><td class="money">${fmt(b.totalPrice)}</td><td class="money pos">${fmt(b.paid)}</td><td class="money ${debt>0?'neg':'pos'}">${fmt(debt)}</td></tr>`; }).join('')}
+      </tbody></table></div>` : `<div class="empty"><div class="big">✅</div>Không có khách trả phòng hôm nay</div>`}
+    </div>
+  `;
+}
+
+/* ============================================================
+   BOOKINGS
+   ============================================================ */
+let bookingFilter = { status:'', search:'' };
+
+function renderBookings() {
+  const list = DB.bookings
+    .filter(b => !bookingFilter.status || b.status === bookingFilter.status)
+    .filter(b => !bookingFilter.search || b.customerName.toLowerCase().includes(bookingFilter.search.toLowerCase()) || (b.phone||'').includes(bookingFilter.search))
+    .sort((a,b) => new Date(b.checkIn) - new Date(a.checkIn));
+
+  document.getElementById('topbar-actions').innerHTML = `
+    <button class="btn btn-excel" onclick="exportBookingsExcel()">📊 Xuất Excel</button>
+    <button class="btn btn-excel" onclick="exportAllCustomerScheduleExcel()">📅 Lịch theo khách</button>
+    <button class="btn btn-excel" onclick="exportRoomScheduleExcel()">🏠 Lịch theo phòng</button>
+    <button class="btn btn-primary" onclick="openBookingModal()">+ Thêm booking</button>
+  `;
+
+  document.getElementById('content').innerHTML = `
+    <div class="filter-bar">
+      <input type="text" id="bk-search" placeholder="🔍 Tìm khách, SĐT..." value="${bookingFilter.search}" oninput="bookingFilter.search=this.value;renderBookings()">
+      <select id="bk-status" onchange="bookingFilter.status=this.value;renderBookings()">
+        <option value="">Tất cả trạng thái</option>
+        ${['Chờ xác nhận','Đã xác nhận','Đã cọc','Chờ nhận phòng','Đang ở','Đã trả phòng','Hủy','No-show'].map(s => `<option ${bookingFilter.status===s?'selected':''}>${s}</option>`).join('')}
+      </select>
+      <span class="muted">${list.length} booking</span>
+    </div>
+    <div class="panel">
+      ${list.length ? `<div class="table-wrap"><table>
+        <thead><tr><th>Khách</th><th>Phòng/Nhà</th><th>Nhận</th><th>Trả</th><th>Khách</th><th>Nguồn</th><th>Trạng thái</th><th class="text-right">Tổng</th><th class="text-right">Đã thu</th><th class="text-right">Còn thu</th><th></th></tr></thead>
+        <tbody>
+          ${list.map(b => {
+            const room = getRoom(b.roomId);
+            const debt = (b.totalPrice||0) - (b.paid||0);
+            return `<tr>
+              <td><b>${b.customerName}</b><br><span class="muted">${b.phone||''}</span></td>
+              <td>${room?.name || '—'}<br><span class="muted">${room?.type||''}</span></td>
+              <td>${parseDT(b.checkIn)?.toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) || '—'}</td>
+              <td>${parseDT(b.checkOut)?.toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) || '—'}</td>
+              <td class="text-center">${b.guests||1}</td>
+              <td>${b.source||'—'}</td>
+              <td>${bookingStatusBadge(b.status)}</td>
+              <td class="money text-right">${fmt(b.totalPrice)}</td>
+              <td class="money pos text-right">${fmt(b.paid)}</td>
+              <td class="money text-right ${debt>0?'neg':'pos'}">${fmt(debt)}</td>
+              <td class="row-actions">
+                <button class="btn btn-sm btn-excel" title="Xuất lịch khách này" onclick="exportCustomerScheduleExcel('${b.customerName.replace(/'/g,"\\'")}')">📅</button>
+                <button class="btn btn-sm btn-secondary" onclick="openBookingModal('${b.id}')">✏️</button>
+                <button class="btn btn-sm btn-danger" onclick="deleteBooking('${b.id}')">🗑️</button>
+              </td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table></div>` : `<div class="empty"><div class="big">📋</div>Chưa có booking nào</div>`}
+    </div>
+  `;
+}
+
+function openBookingModal(id) {
+  const b = id ? DB.bookings.find(x => x.id === id) : null;
+  const today = new Date().toISOString().slice(0,10);
+  const rooms = DB.rooms;
+  const html = `
+    <div class="form-grid">
+      <div class="field"><label>Tên khách *</label><input id="f-name" value="${b?.customerName||''}" placeholder="Nguyễn Văn A"></div>
+      <div class="field"><label>Số điện thoại</label><input id="f-phone" value="${b?.phone||''}" placeholder="09xx"></div>
+      <div class="field"><label>Phòng / Nhà *</label>
+        <select id="f-room">${rooms.map(r => `<option value="${r.id}" ${b?.roomId===r.id?'selected':''}>${r.name} (${r.type})</option>`).join('')}</select>
+      </div>
+      <div class="field"><label>Số khách</label><input type="number" id="f-guests" min="1" value="${b?.guests||1}"></div>
+      <div class="field"><label>Nhận phòng *</label><input type="datetime-local" id="f-checkin" value="${b ? toDateTimeStr(parseDT(b.checkIn)) : today+'T14:00'}"></div>
+      <div class="field"><label>Trả phòng *</label><input type="datetime-local" id="f-checkout" value="${b ? toDateTimeStr(parseDT(b.checkOut)) : today+'T12:00'}"></div>
+      <div class="field"><label>Đơn vị tính</label>
+        <select id="f-unit">${['Giờ','Đêm','Ngày','Tuần','Tháng'].map(u => `<option ${b?.unit===u?'selected':''}>${u}</option>`).join('')}</select>
+      </div>
+      <div class="field"><label>Giá / đơn vị</label><input type="number" id="f-price" value="${b?.pricePerUnit||''}" placeholder="350000"></div>
+      <div class="field"><label>Giá cuối tuần</label><input type="number" id="f-weekend" value="${b?.weekendPrice||''}" placeholder="450000"></div>
+      <div class="field"><label>Nguồn booking</label>
+        <select id="f-source">${['Trực tiếp','Điện thoại','Booking.com','Agoda','Airbnb','Website','Khác'].map(s => `<option ${b?.source===s?'selected':''}>${s}</option>`).join('')}</select>
+      </div>
+      <div class="field"><label>Trạng thái</label>
+        <select id="f-status">${['Chờ xác nhận','Đã xác nhận','Đã cọc','Chờ nhận phòng','Đang ở','Đã trả phòng','Hủy','No-show'].map(s => `<option ${b?.status===s?'selected':''}>${s}</option>`).join('')}</select>
+      </div>
+      <div class="field"><label>Đã thu (VNĐ)</label><input type="number" id="f-paid" value="${b?.paid||0}"></div>
+      <div class="field full"><label>Ghi chú</label><textarea id="f-note">${b?.note||''}</textarea></div>
+    </div>
+    <div class="divider"></div>
+    <div class="sec-head"><h3 style="font-size:14px;">🛎️ Dịch vụ phát sinh</h3>
+      <button class="btn btn-sm btn-secondary" onclick="addServiceRow()">+ Thêm dịch vụ</button>
+    </div>
+    <div id="svc-rows">${(b?.services||[]).map(s => serviceRowHTML(s)).join('')}</div>
+    <div id="conflict-box"></div>
+  `;
+  const foot = `<button class="btn btn-secondary" onclick="closeModal()">Hủy</button>
+    <button class="btn btn-primary" onclick="saveBooking('${id||''}')">💾 Lưu booking</button>`;
+  openModal(b ? '✏️ Sửa booking' : '➕ Thêm booking', html, foot);
+  setTimeout(() => {
+    ['f-room','f-checkin','f-checkout'].forEach(fid => document.getElementById(fid).addEventListener('change', checkConflictInForm));
+    checkConflictInForm();
+  }, 50);
+}
+
+function serviceRowHTML(s = {}) {
+  const opts = DB.services.map(sv => `<option value="${sv.id}" ${s.id===sv.id?'selected':''}>${sv.name} — ${fmt(sv.price)}/${sv.unit}</option>`).join('');
+  return `<div class="form-grid" style="margin-bottom:8px;align-items:end;" data-svc-row>
+    <div class="field" style="grid-column:span 2;"><label>Dịch vụ</label><select onchange="onServiceChange(this)">${opts}</select></div>
+    <div class="field"><label>Số lượng</label><input type="number" min="1" value="${s.qty||1}" onchange="onServiceQty(this)"></div>
+    <div class="field"><label>Thành tiền</label><input type="number" value="${s.amount||0}" readonly style="background:#f7f8fa"></div>
+    <button class="btn btn-sm btn-danger" onclick="this.closest('[data-svc-row]').remove()">✕</button>
+  </div>`;
+}
+function addServiceRow() { document.getElementById('svc-rows').insertAdjacentHTML('beforeend', serviceRowHTML({qty:1, amount:0})); }
+function onServiceChange(sel) {
+  const row = sel.closest('[data-svc-row]');
+  const svc = DB.services.find(x => x.id === sel.value);
+  const qty = parseFloat(row.querySelectorAll('input')[0].value) || 1;
+  row.querySelectorAll('input')[1].value = (svc?.price || 0) * qty;
+}
+function onServiceQty(inp) {
+  const row = inp.closest('[data-svc-row]');
+  const svc = DB.services.find(x => x.id === row.querySelector('select').value);
+  const qty = parseFloat(inp.value) || 0;
+  row.querySelectorAll('input')[1].value = (svc?.price || 0) * qty;
+}
+
+function checkConflictInForm() {
+  const roomId = document.getElementById('f-room')?.value;
+  const ci = document.getElementById('f-checkin')?.value;
+  const co = document.getElementById('f-checkout')?.value;
+  if (!roomId || !ci || !co) return;
+  const editId = document.getElementById('modal-title').textContent.includes('Sửa')
+    ? DB.bookings.find(b => b.roomId===roomId && toDateTimeStr(parseDT(b.checkIn))===ci && toDateTimeStr(parseDT(b.checkOut))===co)?.id
+    : null;
+  const conflicts = findConflicts(roomId, ci, co, editId);
+  const box = document.getElementById('conflict-box');
+  if (box) {
+    box.innerHTML = conflicts.length
+      ? `<div class="alert alert-warn" style="margin-top:12px;">⚠️ <div><b>Phát hiện trùng lịch!</b><br>${conflicts.map(c => `• ${c.customerName} (${parseDT(c.checkIn).toLocaleString('vi-VN')} → ${parseDT(c.checkOut).toLocaleString('vi-VN')})`).join('<br>')}</div></div>`
+      : '';
+  }
+}
+
+function saveBooking(id) {
+  const name = document.getElementById('f-name').value.trim();
+  const roomId = document.getElementById('f-room').value;
+  const checkIn = document.getElementById('f-checkin').value;
+  const checkOut = document.getElementById('f-checkout').value;
+  if (!name || !roomId || !checkIn || !checkOut) { alert('Vui lòng nhập đầy đủ Tên khách, Phòng, thời gian nhận/trả.'); return; }
+  if (parseDT(checkOut) <= parseDT(checkIn)) { alert('Thời gian trả phòng phải sau thời gian nhận phòng.'); return; }
+
+  const services = [];
+  document.querySelectorAll('[data-svc-row]').forEach(row => {
+    const sel = row.querySelector('select');
+    const inputs = row.querySelectorAll('input');
+    const svc = DB.services.find(x => x.id === sel.value);
+    if (svc) services.push({ id: svc.id, name: svc.name, qty: parseFloat(inputs[0].value)||1, amount: parseFloat(inputs[1].value)||0 });
+  });
+
+  const data = {
+    customerName: name,
+    phone: document.getElementById('f-phone').value.trim(),
+    roomId,
+    guests: parseInt(document.getElementById('f-guests').value)||1,
+    checkIn, checkOut,
+    unit: document.getElementById('f-unit').value,
+    pricePerUnit: parseFloat(document.getElementById('f-price').value)||0,
+    weekendPrice: parseFloat(document.getElementById('f-weekend').value)||0,
+    source: document.getElementById('f-source').value,
+    status: document.getElementById('f-status').value,
+    paid: parseFloat(document.getElementById('f-paid').value)||0,
+    note: document.getElementById('f-note').value.trim(),
+    services,
+  };
+
+  const conflicts = findConflicts(roomId, checkIn, checkOut, id);
+  if (conflicts.length && !confirm(`Có ${conflicts.length} booking trùng lịch với phòng này. Vẫn lưu?`)) return;
+
+  if (id) {
+    const b = DB.bookings.find(x => x.id === id);
+    Object.assign(b, data);
+    recalcBooking(b);
+  } else {
+    const b = { id: uid('B','booking'), ...data, createdAt: new Date().toISOString().slice(0,10) };
+    recalcBooking(b);
+    DB.bookings.push(b);
+  }
+  saveDB(); closeModal(); renderBookings();
+  autoSyncIfEnabled();
+}
+
+function deleteBooking(id) {
+  if (!confirm('Xóa booking này?')) return;
+  DB.bookings = DB.bookings.filter(b => b.id !== id);
+  DB.transactions = DB.transactions.filter(t => t.bookingId !== id);
+  saveDB(); renderBookings();
+  autoSyncIfEnabled();
+}
+
+/* ============================================================
+   CALENDAR (GANTT)
+   ============================================================ */
+let calStart = new Date();
+calStart.setDate(calStart.getDate() - 3);
+calStart.setHours(0,0,0,0);
+const CAL_DAYS = 60;
+
+function renderCalendar() {
+  document.getElementById('topbar-actions').innerHTML = `
+    <button class="btn btn-excel" onclick="exportRoomScheduleExcel()">📊 Xuất lịch phòng Excel</button>
+    <button class="btn btn-secondary" onclick="calStart.setDate(calStart.getDate()-14);renderCalendar()">← Trước</button>
+    <button class="btn btn-secondary" onclick="calStart=new Date();calStart.setHours(0,0,0,0);calStart.setDate(calStart.getDate()-3);renderCalendar()">Hôm nay</button>
+    <button class="btn btn-secondary" onclick="calStart.setDate(calStart.getDate()+14);renderCalendar()">Sau →</button>
+    <button class="btn btn-primary" onclick="openBookingModal()">+ Booking</button>
+  `;
+  const days = [];
+  for (let i = 0; i < CAL_DAYS; i++) days.push(new Date(calStart.getTime() + i*86400000));
+  const endDate = days[days.length-1];
+
+  document.getElementById('content').innerHTML = `
+    <div class="panel">
+      <div class="sec-head">
+        <h3>📅 Lịch đặt phòng (${calStart.toLocaleDateString('vi-VN')} → ${endDate.toLocaleDateString('vi-VN')})</h3>
+        <div class="muted">Click vào booking để sửa</div>
+      </div>
+      <div class="gantt">
+        <div class="gantt-rooms">
+          <div class="gantt-header" style="padding-left:12px;font-size:11px;color:#888;">PHÒNG / NHÀ</div>
+          ${DB.rooms.map(r => `<div class="gantt-row">${r.name}</div>`).join('')}
+        </div>
+        <div class="gantt-days">
+          <div class="gantt-header">
+            ${days.map(d => `<div class="gantt-day ${isWeekend(d)?'weekend':''}">${d.getDate()}<br><span style="font-size:9px;">T${d.getMonth()+1}</span></div>`).join('')}
+          </div>
+          ${DB.rooms.map(r => {
+            const bars = DB.bookings.filter(b => b.roomId === r.id && !['Hủy','No-show'].includes(b.status)).map(b => {
+              const cin = parseDT(b.checkIn), cout = parseDT(b.checkOut);
+              const start = Math.max(0, (cin - calStart) / 86400000);
+              const end = Math.min(CAL_DAYS, (cout - calStart) / 86400000);
+              if (end <= 0 || start >= CAL_DAYS || end <= start) return '';
+              const left = (start / CAL_DAYS * 100);
+              const width = ((end - start) / CAL_DAYS * 100);
+              const cls = b.status === 'Đang ở' ? 'checkedin' : (b.status === 'Chờ xác nhận' ? 'pending' : '');
+              return `<div class="gantt-bar ${cls}" style="left:${left}%;width:${width}%;" onclick="openBookingModal('${b.id}')" title="${b.customerName} (${b.status})">${b.customerName}</div>`;
+            }).join('');
+            return `<div class="gantt-track">${bars}</div>`;
+          }).join('')}
+        </div>
+      </div>
+      <div style="margin-top:14px;display:flex;gap:16px;font-size:12px;color:#666;flex-wrap:wrap;">
+        <span><span style="display:inline-block;width:12px;height:12px;background:#2563eb;border-radius:3px;vertical-align:middle;"></span> Đã xác nhận / Đặt trước</span>
+        <span><span style="display:inline-block;width:12px;height:12px;background:#16a34a;border-radius:3px;vertical-align:middle;"></span> Đang ở</span>
+        <span><span style="display:inline-block;width:12px;height:12px;background:#d97706;border-radius:3px;vertical-align:middle;"></span> Chờ xác nhận</span>
+      </div>
+    </div>
+  `;
+}
+
+/* ============================================================
+   ROOMS
+   ============================================================ */
+function renderRooms() {
+  document.getElementById('topbar-actions').innerHTML = `
+    <button class="btn btn-excel" onclick="exportRoomsExcel()">📊 Xuất Excel</button>
+    <button class="btn btn-primary" onclick="openRoomModal()">+ Thêm phòng/nhà</button>
+  `;
+  document.getElementById('content').innerHTML = `
+    <div class="cards">
+      <div class="card"><div class="label">Tổng phòng/nhà</div><div class="value">${DB.rooms.length}</div></div>
+      <div class="card"><div class="label">Sẵn sàng</div><div class="value green">${DB.rooms.filter(r=>r.status==='Sẵn sàng').length}</div></div>
+      <div class="card"><div class="label">Đang có khách</div><div class="value red">${DB.rooms.filter(r=>r.status==='Đang có khách').length}</div></div>
+      <div class="card"><div class="label">Cần dọn / Đang dọn</div><div class="value orange">${DB.rooms.filter(r=>['Cần dọn','Đang dọn'].includes(r.status)).length}</div></div>
+      <div class="card"><div class="label">Bảo trì / Ngưng KD</div><div class="value" style="color:#666;">${DB.rooms.filter(r=>['Bảo trì','Ngưng kinh doanh'].includes(r.status)).length}</div></div>
+    </div>
+    <div class="panel">
+      <div class="table-wrap"><table>
+        <thead><tr><th>Tên</th><th>Loại</th><th>Sức chứa</th><th>Vị trí</th><th>Trạng thái</th><th>Vệ sinh</th><th class="text-right">Giá cơ bản</th><th class="text-right">Giá cuối tuần</th><th></th></tr></thead>
+        <tbody>
+          ${DB.rooms.map(r => `<tr>
+            <td><b>${r.name}</b>${r.houseType?' <span class="badge badge-purple">Nhà</span>':''}<br><span class="muted">${r.note||''}</span></td>
+            <td>${r.type}</td><td class="text-center">${r.capacity}</td><td>${r.floor||'—'}</td>
+            <td>${roomStatusBadge(r.status)}</td>
+            <td>${r.hygiene==='Sạch'?'<span class="badge badge-green">Sạch</span>':'<span class="badge badge-yellow">Bẩn</span>'}</td>
+            <td class="money text-right">${fmt(r.basePrice)}</td>
+            <td class="money text-right">${fmt(r.weekendPrice)}</td>
+            <td class="row-actions">
+              <button class="btn btn-sm btn-secondary" onclick="openRoomModal('${r.id}')">✏️</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteRoom('${r.id}')">🗑️</button>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>
+    </div>
+  `;
+}
+
+function openRoomModal(id) {
+  const r = id ? getRoom(id) : null;
+  const html = `
+    <div class="form-grid">
+      <div class="field"><label>Tên phòng / nhà *</label><input id="r-name" value="${r?.name||''}" placeholder="Phòng 101 / Nhà A"></div>
+      <div class="field"><label>Loại *</label>
+        <select id="r-type">${['Phòng đơn','Phòng đôi','Phòng VIP','Nhà nguyên căn','Căn hộ'].map(t => `<option ${r?.type===t?'selected':''}>${t}</option>`).join('')}</select>
+      </div>
+      <div class="field"><label>Sức chứa</label><input type="number" id="r-cap" value="${r?.capacity||2}" min="1"></div>
+      <div class="field"><label>Vị trí / Tầng</label><input id="r-floor" value="${r?.floor||''}" placeholder="Tầng 1"></div>
+      <div class="field"><label>Trạng thái</label>
+        <select id="r-status">${['Sẵn sàng','Cần dọn','Đang dọn','Bảo trì','Ngưng kinh doanh','Đang có khách'].map(s => `<option ${r?.status===s?'selected':''}>${s}</option>`).join('')}</select>
+      </div>
+      <div class="field"><label>Vệ sinh</label>
+        <select id="r-hygiene"><option ${r?.hygiene==='Sạch'?'selected':''}>Sạch</option><option ${r?.hygiene==='Bẩn'?'selected':''}>Bẩn</option></select>
+      </div>
+      <div class="field"><label>Giá cơ bản (VNĐ)</label><input type="number" id="r-price" value="${r?.basePrice||''}"></div>
+      <div class="field"><label>Giá cuối tuần</label><input type="number" id="r-weekend" value="${r?.weekendPrice||''}"></div>
+      <div class="field"><label>Giờ bao gồm</label><input type="number" id="r-inc" value="${r?.includedHours||0}"></div>
+      <div class="field"><label>Giá giờ vượt</label><input type="number" id="r-extra" value="${r?.extraHourPrice||0}"></div>
+      <div class="field"><label>Là nhà nguyên căn?</label>
+        <select id="r-house"><option value="false" ${!r?.houseType?'selected':''}>Không</option><option value="true" ${r?.houseType?'selected':''}>Có</option></select>
+      </div>
+      <div class="field full"><label>Ghi chú</label><textarea id="r-note">${r?.note||''}</textarea></div>
+    </div>
+  `;
+  openModal(r ? '✏️ Sửa phòng/nhà' : '➕ Thêm phòng/nhà', html,
+    `<button class="btn btn-secondary" onclick="closeModal()">Hủy</button>
+     <button class="btn btn-primary" onclick="saveRoom('${id||''}')">💾 Lưu</button>`);
+}
+
+function saveRoom(id) {
+  const name = document.getElementById('r-name').value.trim();
+  if (!name) { alert('Nhập tên phòng/nhà'); return; }
+  const data = {
+    name, type: document.getElementById('r-type').value,
+    capacity: parseInt(document.getElementById('r-cap').value)||2,
+    floor: document.getElementById('r-floor').value.trim(),
+    status: document.getElementById('r-status').value,
+    hygiene: document.getElementById('r-hygiene').value,
+    basePrice: parseFloat(document.getElementById('r-price').value)||0,
+    weekendPrice: parseFloat(document.getElementById('r-weekend').value)||0,
+    includedHours: parseFloat(document.getElementById('r-inc').value)||0,
+    extraHourPrice: parseFloat(document.getElementById('r-extra').value)||0,
+    houseType: document.getElementById('r-house').value === 'true',
+    note: document.getElementById('r-note').value.trim(),
+  };
+  if (id) Object.assign(getRoom(id), data);
+  else DB.rooms.push({ id: uid('R','room'), ...data });
+  saveDB(); closeModal(); renderRooms();
+  autoSyncIfEnabled();
+}
+function deleteRoom(id) {
+  if (DB.bookings.some(b => b.roomId === id && !['Hủy','No-show','Đã trả phòng'].includes(b.status))) {
+    if (!confirm('Phòng còn booking đang hoạt động. Vẫn xóa?')) return;
+  } else if (!confirm('Xóa phòng/nhà này?')) return;
+  DB.rooms = DB.rooms.filter(r => r.id !== id);
+  saveDB(); renderRooms();
+  autoSyncIfEnabled();
+}
+
+/* ============================================================
+   CHECK-IN / CHECK-OUT
+   ============================================================ */
+function renderCheckin() {
+  document.getElementById('topbar-actions').innerHTML =
+    `<button class="btn btn-excel" onclick="exportAllCustomerScheduleExcel()">📊 Xuất lịch khách</button>`;
+
+  const now = new Date();
+  const todayStr = toDateStr(now);
+  const active = DB.bookings.filter(b => !['Hủy','No-show','Đã trả phòng'].includes(b.status));
+  const arriving = active.filter(b => toDateStr(parseDT(b.checkIn)) === todayStr);
+  const inhouse = active.filter(b => b.status === 'Đang ở');
+  const departing = active.filter(b => toDateStr(parseDT(b.checkOut)) === todayStr);
+  const overdue = active.filter(b => b.status === 'Đang ở' && parseDT(b.checkOut) < now);
+
+  document.getElementById('content').innerHTML = `
+    <div class="cards">
+      <div class="card"><div class="label">Khách sắp đến hôm nay</div><div class="value blue">${arriving.length}</div></div>
+      <div class="card"><div class="label">Đang ở</div><div class="value green">${inhouse.length}</div></div>
+      <div class="card"><div class="label">Sắp trả hôm nay</div><div class="value orange">${departing.length}</div></div>
+      <div class="card"><div class="label">Quá giờ trả phòng</div><div class="value red">${overdue.length}</div></div>
+    </div>
+    ${overdue.length ? `<div class="alert alert-danger">⚠️ <div><b>${overdue.length} khách quá giờ trả phòng!</b><br>${overdue.map(b => `• ${b.customerName} — ${getRoom(b.roomId)?.name} (hạn ${parseDT(b.checkOut).toLocaleString('vi-VN')})`).join('<br>')}</div></div>` : ''}
+    <div class="panel">
+      <h3>📥 Khách sắp đến hôm nay</h3>
+      ${arriving.length ? `<div class="table-wrap"><table><thead><tr><th>Khách</th><th>Phòng</th><th>Giờ nhận</th><th>Số khách</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+        ${arriving.map(b => `<tr>
+          <td><b>${b.customerName}</b><br><span class="muted">${b.phone||''}</span></td>
+          <td>${getRoom(b.roomId)?.name||'—'}</td>
+          <td>${parseDT(b.checkIn).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})}</td>
+          <td class="text-center">${b.guests||1}</td>
+          <td>${bookingStatusBadge(b.status)}</td>
+          <td><button class="btn btn-sm btn-success" onclick="checkInBooking('${b.id}')">✅ Check-in</button></td>
+        </tr>`).join('')}
+      </tbody></table></div>` : `<div class="empty">Không có khách sắp đến</div>`}
+    </div>
+    <div class="panel">
+      <h3>🏠 Khách đang ở</h3>
+      ${inhouse.length ? `<div class="table-wrap"><table><thead><tr><th>Khách</th><th>Phòng</th><th>Trả dự kiến</th><th>Còn thu</th><th></th></tr></thead><tbody>
+        ${inhouse.map(b => {
+          const debt = (b.totalPrice||0) - (b.paid||0);
+          const isOverdue = parseDT(b.checkOut) < now;
+          return `<tr>
+            <td><b>${b.customerName}</b></td>
+            <td>${getRoom(b.roomId)?.name||'—'}</td>
+            <td>${parseDT(b.checkOut).toLocaleString('vi-VN')} ${isOverdue?'<span class="badge badge-red">Quá giờ</span>':''}</td>
+            <td class="money ${debt>0?'neg':'pos'}">${fmt(debt)}</td>
+            <td><button class="btn btn-sm btn-primary" onclick="checkOutBooking('${b.id}')">📤 Check-out</button></td>
+          </tr>`;
+        }).join('')}
+      </tbody></table></div>` : `<div class="empty">Không có khách đang ở</div>`}
+    </div>
+    <div class="panel">
+      <h3>📤 Khách sắp trả hôm nay</h3>
+      ${departing.length ? `<div class="table-wrap"><table><thead><tr><th>Khách</th><th>Phòng</th><th>Giờ trả</th><th>Tổng</th><th>Đã thu</th><th>Còn thu</th></tr></thead><tbody>
+        ${departing.map(b => {
+          const debt = (b.totalPrice||0) - (b.paid||0);
+          return `<tr>
+            <td><b>${b.customerName}</b></td>
+            <td>${getRoom(b.roomId)?.name||'—'}</td>
+            <td>${parseDT(b.checkOut).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})}</td>
+            <td class="money">${fmt(b.totalPrice)}</td>
+            <td class="money pos">${fmt(b.paid)}</td>
+            <td class="money ${debt>0?'neg':'pos'}">${fmt(debt)}</td>
+          </tr>`;
+        }).join('')}
+      </tbody></table></div>` : `<div class="empty">Không có khách trả hôm nay</div>`}
+    </div>
+  `;
+}
+
+function checkInBooking(id) {
+  const b = DB.bookings.find(x => x.id === id);
+  if (!b) return;
+  b.status = 'Đang ở';
+  const r = getRoom(b.roomId);
+  if (r) r.status = 'Đang có khách';
+  saveDB(); renderCheckin();
+  autoSyncIfEnabled();
+}
+function checkOutBooking(id) {
+  const b = DB.bookings.find(x => x.id === id);
+  if (!b) return;
+  const debt = (b.totalPrice||0) - (b.paid||0);
+  if (debt > 0 && !confirm(`Khách còn nợ ${fmt(debt)}. Vẫn check-out?`)) return;
+  b.status = 'Đã trả phòng';
+  const r = getRoom(b.roomId);
+  if (r) { r.status = 'Cần dọn'; r.hygiene = 'Bẩn'; }
+  saveDB(); renderCheckin();
+  autoSyncIfEnabled();
+}
+
+/* ============================================================
+   SERVICES
+   ============================================================ */
+function renderServices() {
+  document.getElementById('topbar-actions').innerHTML = `<button class="btn btn-primary" onclick="openServiceModal()">+ Thêm dịch vụ</button>`;
+  document.getElementById('content').innerHTML = `
+    <div class="panel">
+      <div class="table-wrap"><table>
+        <thead><tr><th>Tên dịch vụ</th><th>Đơn giá</th><th>Đơn vị</th><th></th></tr></thead>
+        <tbody>
+          ${DB.services.map(s => `<tr>
+            <td><b>${s.name}</b></td>
+            <td class="money">${fmt(s.price)}</td>
+            <td>${s.unit}</td>
+            <td class="row-actions">
+              <button class="btn btn-sm btn-secondary" onclick="openServiceModal('${s.id}')">✏️</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteService('${s.id}')">🗑️</button>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>
+    </div>
+  `;
+}
+function openServiceModal(id) {
+  const s = id ? DB.services.find(x => x.id === id) : null;
+  const html = `<div class="form-grid">
+    <div class="field"><label>Tên dịch vụ *</label><input id="s-name" value="${s?.name||''}"></div>
+    <div class="field"><label>Đơn giá</label><input type="number" id="s-price" value="${s?.price||''}"></div>
+    <div class="field"><label>Đơn vị</label><input id="s-unit" value="${s?.unit||'lần'}"></div>
+  </div>`;
+  openModal(s?'✏️ Sửa dịch vụ':'➕ Thêm dịch vụ', html,
+    `<button class="btn btn-secondary" onclick="closeModal()">Hủy</button>
+     <button class="btn btn-primary" onclick="saveService('${id||''}')">💾 Lưu</button>`);
+}
+function saveService(id) {
+  const name = document.getElementById('s-name').value.trim();
+  if (!name) { alert('Nhập tên dịch vụ'); return; }
+  const data = {
+    name,
+    price: parseFloat(document.getElementById('s-price').value)||0,
+    unit: document.getElementById('s-unit').value.trim()||'lần',
+  };
+  if (id) Object.assign(DB.services.find(x=>x.id===id), data);
+  else DB.services.push({ id: uid('S','service'), ...data });
+  saveDB(); closeModal(); renderServices();
+  autoSyncIfEnabled();
+}
+function deleteService(id) {
+  if (!confirm('Xóa dịch vụ?')) return;
+  DB.services = DB.services.filter(s => s.id !== id);
+  saveDB(); renderServices();
+  autoSyncIfEnabled();
+}
+
+/* ============================================================
+   FINANCE
+   ============================================================ */
+function renderFinance() {
+  document.getElementById('topbar-actions').innerHTML = `
+    <button class="btn btn-excel" onclick="exportReceivablesExcel()">📊 Công nợ</button>
+    <button class="btn btn-excel" onclick="exportTransactionsExcel()">📊 Thu chi</button>
+    <button class="btn btn-primary" onclick="openTxnModal()">+ Thêm giao dịch</button>
+  `;
+  const income = DB.transactions.filter(t => t.type === 'Thu').reduce((s,t) => s + t.amount, 0);
+  const expense = DB.transactions.filter(t => t.type === 'Chi').reduce((s,t) => s + t.amount, 0);
+  const net = income - expense;
+  const receivables = DB.bookings.filter(b => !['Hủy','No-show','Đã trả phòng'].includes(b.status))
+    .map(b => ({ ...b, debt: (b.totalPrice||0) - (b.paid||0) })).filter(b => b.debt > 0);
+
+  document.getElementById('content').innerHTML = `
+    <div class="cards">
+      <div class="card"><div class="label">Tổng thu</div><div class="value green">${fmtShort(income)}</div></div>
+      <div class="card"><div class="label">Tổng chi</div><div class="value red">${fmtShort(expense)}</div></div>
+      <div class="card"><div class="label">Dòng tiền ròng</div><div class="value ${net>=0?'green':'red'}">${fmtShort(net)}</div></div>
+      <div class="card"><div class="label">Công nợ phải thu</div><div class="value orange">${fmtShort(receivables.reduce((s,b)=>s+b.debt,0))}</div></div>
+    </div>
+    <div class="panel">
+      <h3>💸 Lịch sử giao dịch</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Ngày</th><th>Loại</th><th>Danh mục</th><th>Booking</th><th class="text-right">Số tiền</th><th>Ghi chú</th><th></th></tr></thead>
+        <tbody>
+          ${DB.transactions.slice().sort((a,b)=>new Date(b.date)-new Date(a.date)).map(t => {
+            const bk = DB.bookings.find(b => b.id === t.bookingId);
+            return `<tr>
+              <td>${new Date(t.date).toLocaleDateString('vi-VN')}</td>
+              <td>${t.type==='Thu'?'<span class="badge badge-green">Thu</span>':'<span class="badge badge-red">Chi</span>'}</td>
+              <td>${t.category||'—'}</td>
+              <td>${bk ? bk.customerName : '—'}</td>
+              <td class="money text-right ${t.type==='Thu'?'pos':'neg'}">${t.type==='Thu'?'+':'-'}${fmt(t.amount)}</td>
+              <td>${t.note||''}</td>
+              <td><button class="btn btn-sm btn-danger" onclick="deleteTxn('${t.id}')">🗑️</button></td>
+            </tr>`;
+          }).join('') || `<tr><td colspan="7" class="empty">Chưa có giao dịch</td></tr>`}
+        </tbody>
+      </table></div>
+    </div>
+    <div class="panel">
+      <h3>📋 Công nợ cần thu (${receivables.length})</h3>
+      ${receivables.length ? `<div class="table-wrap"><table>
+        <thead><tr><th>Khách</th><th>Phòng</th><th>Trạng thái</th><th class="text-right">Tổng</th><th class="text-right">Đã thu</th><th class="text-right">Còn thu</th></tr></thead>
+        <tbody>
+          ${receivables.sort((a,b)=>b.debt-a.debt).map(b => `<tr>
+            <td><b>${b.customerName}</b><br><span class="muted">${b.phone||''}</span></td>
+            <td>${getRoom(b.roomId)?.name||'—'}</td>
+            <td>${bookingStatusBadge(b.status)}</td>
+            <td class="money text-right">${fmt(b.totalPrice)}</td>
+            <td class="money pos text-right">${fmt(b.paid)}</td>
+            <td class="money neg text-right">${fmt(b.debt)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>` : `<div class="empty">🎉 Không có công nợ</div>`}
+    </div>
+  `;
+}
+
+function openTxnModal() {
+  const html = `<div class="form-grid">
+    <div class="field"><label>Loại *</label>
+      <select id="t-type"><option>Thu</option><option>Chi</option></select>
+    </div>
+    <div class="field"><label>Danh mục</label>
+      <select id="t-cat">${['Tiền cọc','Thanh toán','OTA chuyển tiền','Hoàn tiền','Chi phí','Thu khác','Cọc bảo đảm'].map(c=>`<option>${c}</option>`).join('')}</select>
+    </div>
+    <div class="field"><label>Số tiền *</label><input type="number" id="t-amount" value="0"></div>
+    <div class="field"><label>Ngày</label><input type="date" id="t-date" value="${new Date().toISOString().slice(0,10)}"></div>
+    <div class="field"><label>Booking liên quan</label>
+      <select id="t-booking"><option value="">— Không —</option>
+        ${DB.bookings.map(b=>`<option value="${b.id}">${b.customerName} (${getRoom(b.roomId)?.name||''})</option>`).join('')}
+      </select>
+    </div>
+    <div class="field full"><label>Ghi chú</label><input id="t-note"></div>
+  </div>`;
+  openModal('➕ Thêm giao dịch', html,
+    `<button class="btn btn-secondary" onclick="closeModal()">Hủy</button>
+     <button class="btn btn-primary" onclick="saveTxn()">💾 Lưu</button>`);
+}
+function saveTxn() {
+  const amount = parseFloat(document.getElementById('t-amount').value)||0;
+  if (amount <= 0) { alert('Số tiền phải > 0'); return; }
+  const type = document.getElementById('t-type').value;
+  const bookingId = document.getElementById('t-booking').value || null;
+  DB.transactions.push({
+    id: uid('T','txn'), type,
+    category: document.getElementById('t-cat').value,
+    amount, date: document.getElementById('t-date').value,
+    bookingId, note: document.getElementById('t-note').value.trim(),
+  });
+  if (bookingId && type === 'Thu') {
+    const b = DB.bookings.find(x => x.id === bookingId);
+    if (b) b.paid = (b.paid||0) + amount;
+  }
+  saveDB(); closeModal(); renderFinance();
+  autoSyncIfEnabled();
+}
+function deleteTxn(id) {
+  if (!confirm('Xóa giao dịch?')) return;
+  DB.transactions = DB.transactions.filter(t => t.id !== id);
+  saveDB(); renderFinance();
+  autoSyncIfEnabled();
+}
+
+/* ============================================================
+   REPORTS
+   ============================================================ */
+function renderReports() {
+  document.getElementById('topbar-actions').innerHTML =
+    `<button class="btn btn-excel" onclick="exportReportExcel()">📊 Xuất báo cáo Excel</button>`;
+
+  const now = new Date();
+  const month = now.getMonth(), year = now.getFullYear();
+  const bookings = DB.bookings.filter(b => {
+    const d = parseDT(b.checkIn);
+    return d && d.getMonth() === month && d.getFullYear() === year && !['Hủy','No-show'].includes(b.status);
+  });
+  const revenue = bookings.reduce((s,b) => s + (b.totalPrice||0), 0);
+  const collected = bookings.reduce((s,b) => s + (b.paid||0), 0);
+  const nights = bookings.reduce((s,b) => s + daysBetween(b.checkIn, b.checkOut), 0);
+  const adr = nights ? Math.round(revenue/nights) : 0;
+  const totalRooms = DB.rooms.length || 1;
+  const revpar = Math.round(revenue / totalRooms);
+  const cancel = DB.bookings.filter(b => b.status==='Hủy' || b.status==='No-show').length;
+  const cancelRate = DB.bookings.length ? Math.round(cancel/DB.bookings.length*100) : 0;
+  const avgStay = bookings.length ? (nights/bookings.length).toFixed(1) : 0;
+
+  const byRoom = {};
+  bookings.forEach(b => {
+    const name = getRoom(b.roomId)?.name || 'Khác';
+    byRoom[name] = (byRoom[name]||0) + (b.totalPrice||0);
+  });
+  const byRoomArr = Object.entries(byRoom).sort((a,b)=>b[1]-a[1]);
+  const maxRoom = Math.max(...byRoomArr.map(x=>x[1]), 1);
+
+  const bySource = {};
+  bookings.forEach(b => {
+    bySource[b.source||'Khác'] = (bySource[b.source||'Khác']||0) + (b.totalPrice||0);
+  });
+  const bySourceArr = Object.entries(bySource).sort((a,b)=>b[1]-a[1]);
+  const maxSource = Math.max(...bySourceArr.map(x=>x[1]), 1);
+
+  document.getElementById('content').innerHTML = `
+    <div class="filter-bar"><label class="muted">Tháng ${month+1}/${year}</label></div>
+    <div class="cards">
+      <div class="card"><div class="label">Tổng giá trị booking</div><div class="value blue">${fmtShort(revenue)}</div></div>
+      <div class="card"><div class="label">Thực thu</div><div class="value green">${fmtShort(collected)}</div></div>
+      <div class="card"><div class="label">Còn phải thu</div><div class="value red">${fmtShort(revenue - collected)}</div></div>
+      <div class="card"><div class="label">ADR</div><div class="value">${fmtShort(adr)}</div></div>
+      <div class="card"><div class="label">RevPAR</div><div class="value">${fmtShort(revpar)}</div></div>
+      <div class="card"><div class="label">Số lượt đặt</div><div class="value">${bookings.length}</div></div>
+      <div class="card"><div class="label">Tỷ lệ hủy / No-show</div><div class="value red">${cancelRate}%</div></div>
+      <div class="card"><div class="label">Thời gian lưu trú TB</div><div class="value">${avgStay} đêm</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+      <div class="panel">
+        <h3>🏠 Doanh thu theo phòng/nhà</h3>
+        ${byRoomArr.length ? byRoomArr.map(([name, val]) => `
+          <div style="margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;"><span>${name}</span><b class="money">${fmtShort(val)}</b></div>
+            <div style="height:8px;background:#eef0f4;border-radius:6px;overflow:hidden;">
+              <div style="height:100%;width:${(val/maxRoom*100).toFixed(1)}%;background:linear-gradient(90deg,#3b82f6,#2563eb);"></div>
+            </div>
+          </div>
+        `).join('') : `<div class="empty">Chưa có dữ liệu</div>`}
+      </div>
+      <div class="panel">
+        <h3>📊 Nguồn booking</h3>
+        ${bySourceArr.length ? bySourceArr.map(([name, val]) => `
+          <div style="margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;"><span>${name}</span><b class="money">${fmtShort(val)}</b></div>
+            <div style="height:8px;background:#eef0f4;border-radius:6px;overflow:hidden;">
+              <div style="height:100%;width:${(val/maxSource*100).toFixed(1)}%;background:linear-gradient(90deg,#16a34a,#15803d);"></div>
+            </div>
+          </div>
+        `).join('') : `<div class="empty">Chưa có dữ liệu</div>`}
+      </div>
+    </div>
+    <div class="panel">
+      <h3>📈 Bảng tổng hợp booking tháng ${month+1}/${year}</h3>
+      ${bookings.length ? `<div class="table-wrap"><table>
+        <thead><tr><th>Khách</th><th>Phòng</th><th>Nhận</th><th>Trả</th><th>Đêm</th><th>Nguồn</th><th class="text-right">Tổng</th><th class="text-right">Đã thu</th></tr></thead>
+        <tbody>
+          ${bookings.map(b => `<tr>
+            <td><b>${b.customerName}</b></td>
+            <td>${getRoom(b.roomId)?.name||'—'}</td>
+            <td>${parseDT(b.checkIn).toLocaleDateString('vi-VN')}</td>
+            <td>${parseDT(b.checkOut).toLocaleDateString('vi-VN')}</td>
+            <td class="text-center">${daysBetween(b.checkIn,b.checkOut)}</td>
+            <td>${b.source||'—'}</td>
+            <td class="money text-right">${fmt(b.totalPrice)}</td>
+            <td class="money pos text-right">${fmt(b.paid)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>` : `<div class="empty">Chưa có booking trong tháng này</div>`}
+    </div>
+  `;
+}
+
+/* ============================================================
+   SETTINGS + GOOGLE SHEETS CONFIG
+   ============================================================ */
+function renderSettings() {
+  const s = DB.settings;
+  const gs = DB.googleSheets || { webAppUrl:'', secret:'', autoSync:false, lastSync:null };
+  const lastSyncText = gs.lastSync ? new Date(gs.lastSync).toLocaleString('vi-VN') : 'Chưa đồng bộ lần nào';
+
+  document.getElementById('content').innerHTML = `
+    <div class="panel">
+      <h3>⚙️ Thông tin cơ sở</h3>
+      <div class="form-grid">
+        <div class="field"><label>Tên cơ sở</label><input id="set-name" value="${s.propertyName}"></div>
+        <div class="field"><label>Tỷ lệ phí OTA (%)</label><input type="number" id="set-ota" value="${s.otaFeePercent}"></div>
+        <div class="field"><label>Giờ nhận phòng</label><input type="time" id="set-ci" value="${s.checkInTime}"></div>
+        <div class="field"><label>Giờ trả phòng</label><input type="time" id="set-co" value="${s.checkOutTime}"></div>
+      </div>
+      <div class="mt-10"><button class="btn btn-primary" onclick="saveSettings()">💾 Lưu cài đặt</button></div>
+    </div>
+
+    <div class="panel">
+      <h3>☁️ Kết nối Google Sheets</h3>
+      <div class="alert alert-info">
+        <div>Để đồng bộ dữ liệu với Google Sheets, bạn cần triển khai Apps Script Web App (xem hướng dẫn bên dưới). Sau đó dán URL và Secret vào đây.</div>
+      </div>
+      <div class="form-grid">
+        <div class="field full">
+          <label>Web App URL (kết thúc bằng <code>/exec</code>)</label>
+          <input id="gs-url" value="${gs.webAppUrl||''}" placeholder="https://script.google.com/macros/s/.../exec">
+        </div>
+        <div class="field">
+          <label>Secret (tùy chọn)</label>
+          <input id="gs-secret" value="${gs.secret||''}" placeholder="mat-khau-bi-mat">
+        </div>
+        <div class="field">
+          <label>Đồng bộ tự động sau khi lưu</label>
+          <select id="gs-auto">
+            <option value="false" ${!gs.autoSync?'selected':''}>Tắt</option>
+            <option value="true" ${gs.autoSync?'selected':''}>Bật</option>
+          </select>
+        </div>
+      </div>
+      <div class="mt-10" style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-primary" onclick="saveGoogleSheetsConfig()">💾 Lưu cấu hình</button>
+        <button class="btn btn-sheets" onclick="testGoogleSheetsConnection()">🔌 Kiểm tra kết nối</button>
+        <button class="btn btn-sheets" onclick="syncPush()">⬆️ Đẩy dữ liệu lên Sheets</button>
+        <button class="btn btn-sheets" onclick="syncPull()">⬇️ Tải dữ liệu từ Sheets</button>
+      </div>
+      <div class="mt-10 muted">Lần đồng bộ cuối: <b>${lastSyncText}</b></div>
+
+      <div class="divider"></div>
+      <div style="font-size:12.5px;color:#555;line-height:1.7;">
+        <b>Hướng dẫn nhanh triển khai Apps Script:</b>
+        <ol style="margin:8px 0 0 20px;">
+          <li>Tạo Google Sheet mới, ghi lại Spreadsheet ID (chuỗi giữa <code>/d/</code> và <code>/edit</code> trong URL).</li>
+          <li>Mở <a href="https://script.google.com" target="_blank" style="color:#e94560;">script.google.com</a> → New project.</li>
+          <li>Dán code Apps Script (xem phần hướng dẫn bên dưới), thay <code>SHEET_ID</code> bằng ID của bạn.</li>
+          <li>Deploy → New deployment → Web app → Execute as: <b>Me</b> → Who has access: <b>Anyone</b>.</li>
+          <li>Sao chép URL kết thúc bằng <code>/exec</code> → dán vào ô Web App URL ở trên.</li>
+          <li>Nếu có đặt <code>SECRET</code> trong Apps Script, dán cùng giá trị vào ô Secret.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>📊 Xuất dữ liệu Excel</h3>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-excel" onclick="exportAllExcel()">📊 Xuất Excel tổng hợp (nhiều sheet)</button>
+        <button class="btn btn-excel" onclick="exportRoomScheduleExcel()">📅 Xuất lịch phòng</button>
+        <button class="btn btn-excel" onclick="exportAllCustomerScheduleExcel()">👥 Xuất lịch tất cả khách</button>
+        <button class="btn btn-excel" onclick="exportBookingsExcel()">📋 Xuất bookings</button>
+        <button class="btn btn-excel" onclick="exportReportExcel()">📈 Xuất báo cáo</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>🗄️ Dữ liệu cục bộ (localStorage)</h3>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-secondary" onclick="exportData()">⬇️ Xuất JSON</button>
+        <button class="btn btn-secondary" onclick="document.getElementById('import-file').click()">⬆️ Nhập JSON</button>
+        <input type="file" id="import-file" accept=".json" style="display:none;" onchange="importData(event)">
+        <button class="btn btn-danger" onclick="resetData()">🗑️ Xóa toàn bộ & khôi phục mẫu</button>
+      </div>
+    </div>
+  `;
+}
+
+function saveSettings() {
+  DB.settings.propertyName = document.getElementById('set-name').value.trim() || 'NhàViệt Rental';
+  DB.settings.otaFeePercent = parseFloat(document.getElementById('set-ota').value)||0;
+  DB.settings.checkInTime = document.getElementById('set-ci').value;
+  DB.settings.checkOutTime = document.getElementById('set-co').value;
+  saveDB(); alert('Đã lưu cài đặt'); renderSettings();
+}
+
+function saveGoogleSheetsConfig() {
+  if (!DB.googleSheets) DB.googleSheets = {};
+  DB.googleSheets.webAppUrl = document.getElementById('gs-url').value.trim();
+  DB.googleSheets.secret = document.getElementById('gs-secret').value.trim();
+  DB.googleSheets.autoSync = document.getElementById('gs-auto').value === 'true';
+  saveDB();
+  alert('Đã lưu cấu hình Google Sheets');
+  GS.ping();
+  renderSettings();
+}
+
+async function testGoogleSheetsConnection() {
+  const ok = await GS.ping();
+  if (ok) {
+    alert('✅ Kết nối thành công! Google Sheets đã sẵn sàng nhận dữ liệu.');
+  } else {
+    alert('❌ Không kết nối được. Kiểm tra lại URL, Secret và quyền truy cập Web App (Anyone).');
+  }
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(DB, null, 2)], { type:'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `nhaviet-data-${new Date().toISOString().slice(0,10)}.json`; a.click();
+  URL.revokeObjectURL(url);
+}
+function importData(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (!data.rooms || !data.bookings) throw new Error('Sai định dạng');
+      if (!confirm('Nhập dữ liệu sẽ ghi đè dữ liệu hiện tại. Tiếp tục?')) return;
+      DB = data;
+      if (!DB.googleSheets) DB.googleSheets = { webAppUrl:'', secret:'', autoSync:false, lastSync:null };
+      if (!DB._seq) DB._seq = { room:10, booking:10, service:10, txn:10 };
+      saveDB(); navigate(currentView); alert('Nhập dữ liệu thành công!');
+    } catch (err) { alert('File không hợp lệ: ' + err.message); }
+  };
+  reader.readAsText(file); e.target.value = '';
+}
+function resetData() {
+  if (!confirm('Xóa toàn bộ dữ liệu và khôi phục mẫu?')) return;
+  DB = defaultDB(); saveDB(); navigate('dashboard');
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+function init() {
+  if (!DB._seq) DB._seq = { room: 10, booking: 10, service: 10, txn: 10 };
+  if (!DB.googleSheets) DB.googleSheets = { webAppUrl:'', secret:'', autoSync:false, lastSync:null };
+  DB.bookings.forEach(b => recalcBooking(b));
+  saveDB();
+  navigate('dashboard');
+  // Kiểm tra kết nối Google Sheets nếu đã cấu hình
+  if (GS.isConfigured()) {
+    GS.ping();
+  }
+}
+init();
+</script>
+</body>
+</html>
